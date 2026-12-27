@@ -50,6 +50,10 @@
   .match > div:last-child { width: 55%; }
   .pair > div:first-child, .pair > div:last-child { width: 50%; }
   .box { border: 1px solid #000; border-radius: 6px; padding: 0 6px; }
+  .cells { display: grid; gap: 4px; margin-bottom: 6px; overflow-x: auto; }
+  .cells input { width: 100%; min-width: 0; }
+  .grid { border-collapse: collapse; table-layout: fixed; width: calc(100% - 41px); margin: 7px 0 9px 28px; }
+  .grid td { border: 1px solid #000; padding: 0 6px; text-align: center; overflow-wrap: break-word; white-space: pre-wrap; }
   .pics { display: flex; gap: 12px; align-items: flex-end; }
   .pics img { display: block; }
   .thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px 40px; }
@@ -67,6 +71,7 @@
 <header>
   <a href="guide.html" target="_blank" rel="noopener">📖 使用說明</a>
   <button class="main" id="download">下載 Word</button>
+  <button id="bold" title="先選要加粗的字（沒選就是整格），再按這裡或 Ctrl+B"><b>B</b> 粗體</button>
   <button id="save">儲存題目檔</button>
   <label class="filebtn">開啟題目檔 / 匯入 txt<input type="file" id="open" accept=".json,.txt" hidden></label>
   <button id="sample">載入範例</button>
@@ -233,8 +238,62 @@ const thumbs = (pics, remove) => el('div', { className: 'thumbs' }, ...pics.map(
   el('span', {}, el('img', { src: pic.src }), btn('✕', '拿掉這張圖', () => { remove(k); renderEditor(); }))));
 const tokensOf = pics => pics.map(p => p.token).join('');
 
+// 表格：直接在格子裡打字。存成一行一列、格子用 | 分開
+function tableRow(part, pi, ii) {
+  const entry = part.items[ii];
+  const rows = entry.note.split('\n').map(s => s.split('|'));
+  const cols = Math.max(...rows.map(r => r.length));
+  for (const r of rows) while (r.length < cols) r.push('');
+  const save = () => { entry.note = rows.map(r => r.join('|')).join('\n'); };
+  const focusCell = (r, c) => document.querySelector(`[data-cell="${pi}-${ii}-${r}-${c}"]`)?.focus();
+  const redraw = (r, c) => { save(); renderEditor(); focusCell(r, c); };
+  const addRow = () => rows.push(Array(rows[0].length).fill(''));
+  const remove = (what, texts, drop) => {
+    if (texts.some(s => s.trim()) && !confirm(`這一${what}有打字，要刪除嗎？`)) return;
+    drop();
+    redraw(0, 0);
+  };
+  // Enter 往下一格，在最後一列會多一列
+  const onEnter = (e, r, c) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    if (r < rows.length - 1) return focusCell(r + 1, c);
+    addRow();
+    redraw(r + 1, c);
+  };
+  // 從 Excel 複製一整塊：從游標那一格往右下填，不夠的欄列自動加
+  const onPaste = (e, r, c) => {
+    const lines = e.clipboardData.getData('text').replace(/\r/g, '').replace(/\n+$/, '').split('\n').map(s => s.split('\t'));
+    if (lines.length < 2 && lines[0].length < 2) return;
+    e.preventDefault();
+    const width = Math.max(cols, ...lines.map(l => c + l.length));
+    for (const row of rows) while (row.length < width) row.push('');
+    while (rows.length < r + lines.length) addRow();
+    lines.forEach((l, i) => l.forEach((s, j) => { rows[r + i][c + j] = s.replace(/[|｜]/g, '/'); }));
+    redraw(r, c);
+  };
+  const tool = (text, title, onclick) => Object.assign(btn(text, title, onclick), { tabIndex: -1 });
+  const grid = el('div', { className: 'cells', style: `grid-template-columns:repeat(${cols},minmax(64px,1fr)) auto` });
+  if (cols > 1) grid.append(...rows[0].map((_, c) => tool('－欄', '刪掉這一欄',
+    () => remove('欄', rows.map(r => r[c]), () => rows.forEach(r => r.splice(c, 1))))), el('span'));
+  rows.forEach((row, r) => {
+    grid.append(...row.map((value, c) => {
+      const input = field(value, '', v => { row[c] = v; save(); }, { onkeydown: e => onEnter(e, r, c), onpaste: e => onPaste(e, r, c) });
+      input.dataset.cell = `${pi}-${ii}-${r}-${c}`;
+      if (!r && !c) input.dataset.pos = `${pi}-${ii}`;
+      return input;
+    }), rows.length > 1 ? tool('－列', '刪掉這一列', () => remove('列', row, () => rows.splice(r, 1))) : el('span'));
+  });
+  return el('div', { className: 'row', style: 'align-items:flex-start' }, el('span', { className: 'num', textContent: '表格' }),
+    el('div', { style: 'flex:1;min-width:0' }, grid, el('div', { className: 'row' },
+      btn('＋ 列', '在下面加一列', () => { addRow(); redraw(rows.length - 1, 0); }),
+      btn('＋ 欄', '在右邊加一欄', () => { rows.forEach(r => r.push('')); redraw(0, cols); }))),
+    ...rowTools(part, ii, '個表格'));
+}
+
 function noteRow(part, pi, ii) {
   const entry = part.items[ii];
+  if (entry.table) return tableRow(part, pi, ii);
   const text = el('textarea', { rows: 1, value: entry.note, placeholder: '說明文字（Shift+Enter 換行）', style: 'flex:1;min-width:0;resize:vertical',
     oninput: e => { entry.note = e.target.value; changed(); } });
   text.rows = Math.max(1, entry.note.split('\n').length);
@@ -405,6 +464,7 @@ function partCard(part, pi) {
     el('div', { className: 'row' },
       btn('＋ 新增題目', '', () => addEntry(part, pi, part.items.length, '')),
       btn('＋ 新增說明', '', () => addEntry(part, pi, part.items.length, newNote())),
+      btn('＋ 新增表格', '', () => addEntry(part, pi, part.items.length, { ...newNote(), table: true, note: '||\n||\n||' })),
       ...(part.type === '看圖作答' ? [btn('🖼 一次加很多張圖', '每張圖變成一題', () => chooseFiles(tokens => {
         part.items = part.items.filter(x => Exam.isNote(x) || x.replace(/\|/g, '').trim());   // 拿掉空白題
         part.items.push(...tokens);
@@ -475,16 +535,37 @@ function drawText(type, s, n, narrow, inline, width, pictured) {
   if (type === '改寫句子' || type === '翻譯') return wrap(numbered(n, b ? `${a} (${b})` : a), p(answer, 'ind', 'margin:7px 0'));
   if (type === '單字重組') return wrap(numbered(n, `${Exam.scramble(a)}${b ? ` (${b})` : ''}  __________`), el('div', { style: 'height:5px' }));
   if (type === '造句') return wrap(numbered(n, a ? el('span', { className: 'box', textContent: a }) : ''), p(`${answer} ${b || '.'}`, 'ind', 'margin:8px 0 7px'));
-  if (type === '改錯') return wrap(numbered(n, a), p(`${answer} ${/[?？]$/.test(a) ? '?' : '.'}`, 'ind', 'margin:7px 0'));
+  if (type === '改錯') return wrap(numbered(n, a), p(`${answer} ${/[?？]$/.test(Exam.plain(a)) ? '?' : '.'}`, 'ind', 'margin:7px 0'));
   return wrap(numbered(n, s), el('div', { style: 'height:3px' }));
 }
 
-function drawNote(part, { note, box, pics }, width) {
+function drawTable(note) {
+  const { rows, widths } = Exam.tableOf(note);
+  return el('table', { className: 'grid' },
+    el('colgroup', {}, ...widths.map(w => el('col', { style: `width:${w * 100}%` }))),
+    el('tbody', {}, ...rows.map(r => el('tr', {}, ...r.map(s => el('td', { textContent: s || '\u00a0' }))))));
+}
+
+function drawNote(part, { note, box, pics, table }, width) {
+  if (table) return drawTable(note);
   const pictures = Exam.takePics(pics || '').pics;
   const style = box ? `text-align:${note.length > 150 ? 'left' : 'center'};border:1px solid #000;border-radius:6px;margin:4px 13px 8px 25px;padding:2px 6px` : 'margin-bottom:5px';
   return el('div', { className: box ? '' : 'ind', style },
     ...(note.trim() ? [el('p', { textContent: note.trim() })] : []),
     ...(pictures.length ? [pictureRow(pictures, Exam.picHeight(part) * 1.6, Math.floor((width - 820) / 15), box ? 'justify-content:center;margin:4px 0' : 'margin:4px 0')] : []));
+}
+
+// 把畫面上的 **字** 換成粗體
+function boldify(root) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const pieces = node.data.split(Exam.BOLD);
+    // 整段包在一個 span 裡，才不會在 flex 版面中被拆成好幾塊
+    if (pieces.length > 1) node.replaceWith(el('span', {}, ...pieces.map((s, i) => i % 2 ? el('b', { textContent: s }) : s)));
+  }
+  return root;
 }
 
 // 每個區塊不拆開：標題和說明跟著下一題
@@ -561,7 +642,7 @@ function blocks(part, pi, width) {
     const title = block.querySelector('h3');
     if (title) title.style.lineHeight = 1.39 * Exam.spacingOf(data);
   });
-  return out;
+  return out.map(boldify);
 }
 
 let plan = null;   // 有調過比例時，下載的 Word 照預覽分欄分頁
@@ -591,7 +672,7 @@ function renderPreview() {
     if (used === sheet.cols) {
       const page = el('div', { className: 'page', style: `width:${pageWidth}px;height:${px(sheet.height)}px` });
       if (sheet.cols === 2) box.append(ratioBar(pages.length));
-      if (!pages.length) page.append(header(sheet, pageWidth - 66));
+      if (!pages.length) page.append(boldify(header(sheet, pageWidth - 66)));
       cols = el('div', { className: 'cols', style: `line-height:${1.39 * Exam.spacingOf(data)}` });
       page.append(cols);
       box.append(page);
@@ -654,6 +735,31 @@ function header(sheet, width) {
   const row = (...c) => el('div', { className: 'head', style: 'justify-content:space-between' }, ...c);
   return wide ? row(info, ...boxes) : el('div', { style: 'flex:none' }, row(info), el('div', { style: 'height:7px' }), row(...boxes));
 }
+
+// ---------- 粗體 ----------
+// 選到的字 (沒選就整格) 前後加上 **，再按一次拿掉
+function toggleBold() {
+  const box = document.activeElement;
+  if (!box?.matches('#editor input[type=text], #editor textarea')) { $('saved').textContent = '先點一下要加粗的格子'; return; }
+  const v = box.value;
+  let [a, b] = [box.selectionStart, box.selectionEnd];
+  if (a === b) [a, b] = [0, v.length];
+  while (a < b && /\s/.test(v[a])) a++;
+  while (b > a && /\s/.test(v[b - 1])) b--;
+  if (a === b) return;
+  if (v.slice(a - 2, a) === '**' && v.slice(b, b + 2) === '**') { a -= 2; b += 2; }
+  const picked = v.slice(a, b);
+  const next = picked.includes('**') ? picked.replaceAll('**', '') : picked.split('\n').map(s => s.trim() ? `**${s}**` : s).join('\n');
+  box.setRangeText(next, a, b, 'select');
+  box.dispatchEvent(new Event('input'));
+}
+$('bold').onmousedown = e => e.preventDefault();   // 按鈕不搶走輸入格的選取
+$('bold').onclick = toggleBold;
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'b') return;
+  e.preventDefault();
+  toggleBold();
+});
 
 // ---------- 按鈕 ----------
 const fileName = ext => `${(data.info.考試 || '考卷').replace(/[\\/:*?"<>|]/g, '_')}.${ext}`;

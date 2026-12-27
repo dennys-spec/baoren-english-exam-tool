@@ -1,6 +1,9 @@
 // 考卷的文字檔格式與 Word 版型。index.html 使用。
 (function (root) {
 const TYPES = ['填空', '問答', '選詞', '單選題', '多選題', '造句', '改錯', '選字填空', '對照', '選擇題(單選)', '選擇題(多選)', '是非題', '連連看', '改寫句子', '翻譯', '單字重組', '看圖作答'];
+// **字** 是粗體。算寬度、打亂字母、看句尾標點時要先拿掉記號
+const BOLD = /\*\*(.+?)\*\*/;
+const plain = s => s.split(BOLD).join('');
 // 圖片直接放在題目字串裡：{{圖:寬x高:data:image/jpeg;base64,...}}
 const PICTURE = /\{\{圖:(\d+)x(\d+):(data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+)\}\}/g;
 const takePics = s => ({
@@ -17,9 +20,21 @@ const fitPics = (pics, height, maxWidth) => pics.map(p => {
   return { ...p, width: Math.round(p.w * scale), height: Math.round(p.h * scale) };
 });
 // 連連看：左欄只留到最寬的那一題，圓點才會緊跟著圖片或文字 (單位 twips)
-const textWidth = s => [...s].reduce((w, c) => w + (c > '\u2e80' ? 240 : /[A-Zmw]/.test(c) ? 180 : c === ' ' ? 70 : 130), 0);
+const textWidth = s => [...plain(s)].reduce((w, c) => w + (c > '\u2e80' ? 240 : /[A-Zmw]/.test(c) ? 180 : c === ' ' ? 70 : 130), 0);
 const matchColumn = (pairs, height, cap) => Math.min(cap, Math.max(600, ...pairs.map(({ pics, a }) =>
   fitPics(pics, height, Math.floor((cap - 200) / 15)).reduce((w, p) => w + p.width * 15, 0) + textWidth(a) + 250)));
+// 表格：一行一列，格子用 | 分開。
+// widths 是各欄佔整張表的比例 (加起來是 1)，依那一欄最長的字分配
+const tableOf = note => {
+  const rows = note.split('\n').map(s => s.split('|').map(x => x.trim().replace(/_{2,}/g, BLANK)));
+  const cols = Math.max(0, ...rows.map(r => r.length));
+  for (const r of rows) while (r.length < cols) r.push('');
+  const need = Array.from({ length: cols }, (_, c) => Math.max(...rows.map(r => textWidth(r[c]))) + 300);
+  const least = Math.max(...need) / 4;   // 短欄至少是最寬欄的四分之一，才寫得下
+  const weights = need.map(w => Math.max(w, least));
+  const total = weights.reduce((a, b) => a + b, 0);
+  return { rows, widths: weights.map(w => w / total) };
+};
 // 看圖作答：圖下面的作答線有幾格底線
 const gridLine = cellPx => '→ ' + '_'.repeat(Math.max(6, Math.min(20, Math.floor((cellPx - 40) / 10))));
 // 單選題、多選題的一題：「題目 || 選項 | 選項」，沒有題目就只有「選項 | 選項」
@@ -40,7 +55,7 @@ const shuffle = list => {
   if (order.every((v, i) => v === list[i])) order.push(order.shift());
   return order;
 };
-const scramble = word => shuffle([...word.replace(/\s/g, '')]).join(' / ');
+const scramble = word => shuffle([...plain(word).replace(/\s/g, '')]).join(' / ');
 const isChoice = type => type.startsWith('選擇題');
 // 作答括號；多選的比較寬
 const bracketOf = type => type === '選擇題(多選)' ? '(            )' : '(      )';
@@ -84,9 +99,9 @@ const answerLine = (width, narrow) => {
 };
 const BLANK = '__________';
 
-// part.items 依序放題目 (字串) 和說明 ({ note, box })
+// part.items 依序放題目 (字串) 和說明 ({ note, box })；表格是 table: true 的說明
 const isNote = x => typeof x === 'object' && x !== null;
-const hasText = x => (isNote(x) ? x.note + (x.pics || '') : x.replace(/\|/g, '')).trim() !== '';
+const hasText = x => Boolean(x.table) || (isNote(x) ? x.note + (x.pics || '') : x.replace(/\|/g, '')).trim() !== '';
 // 舊版題目檔的「框」「說明」欄位，轉成清單最前面的說明
 function upgrade(part) {
   part.type = typeName(part.type);
@@ -176,11 +191,16 @@ function makeDocument(d, data, plan) {
   const NONE = { top: none, bottom: none, left: none, right: none };
   const BOX = { top: solid, bottom: solid, left: solid, right: solid };
 
-  const t = (text, o = {}) => new TextRun({ text, ...o });
+  // 一段字依 **粗體** 記號切成好幾個 run；回傳陣列，P 會攤平
+  const t = (text, { break: br, ...o } = {}) => {
+    const pieces = text.split(BOLD).map((s, i) => ({ s, bold: i % 2 === 1 })).filter(x => x.s);
+    return (pieces.length ? pieces : [{ s: '' }]).map((x, i) =>
+      new TextRun({ text: x.s, ...o, ...(x.bold ? { bold: true } : {}), ...(br && !i ? { break: br } : {}) }));
+  };
   const runs = (s, o = {}) => s.split('\t').flatMap((x, i) =>
-    [...(i ? [new TextRun({ children: [new Tab()], ...o })] : []), t(x, o)]);
+    [...(i ? [new TextRun({ children: [new Tab()], ...o })] : []), ...t(x, o)]);
   let lineNow = null;   // 正在排的大題的行距；段落自己有指定就用自己的
-  const P = (content, o = {}) => new Paragraph({ children: typeof content === 'string' ? runs(content) : content, ...o,
+  const P = (content, o = {}) => new Paragraph({ children: typeof content === 'string' ? runs(content) : content.flat(), ...o,
     ...(lineNow ? { spacing: { line: lineNow, lineRule: 'auto', ...o.spacing } } : {}) });
   const hang = { indent: { left: 420, hanging: 420 }, tabStops: [{ type: TabStopType.LEFT, position: 420 }] };
   const item = (n, s, o = {}, size = SIZE) => P(runs(`${n}.\t${s}`, { size }), { ...hang, ...o });
@@ -351,13 +371,30 @@ function makeDocument(d, data, plan) {
         }
         case '改錯':
           return [item(n, a, { keepNext: keep || glue, spacing: { after: 100 } }, size),
-            P(`${answer} ${/[?？]$/.test(a) ? '?' : '.'}`, { keepNext: glue, indent: { left: 420 }, spacing: { after: 100 } })];
+            P(`${answer} ${/[?？]$/.test(plain(a)) ? '?' : '.'}`, { keepNext: glue, indent: { left: 420 }, spacing: { after: 100 } })];
         default: // 填空、選詞、選字填空
           return [item(n, s, { keepNext: glue, spacing: { after: 40 } }, size)];
       }
     };
 
-    const drawNote = ({ note, box, pics }, last, width) => {
+    const drawTable = (note, last, width) => {
+      const { rows, widths: share } = tableOf(note);
+      const widths = share.map(s => Math.floor((width - 620) * s));
+      const edge = { style: BorderStyle.SINGLE, size: 6, color: '000000' };
+      // 表格前後各墊一小段，Word 才不會把相鄰的兩張表黏成一張
+      const gap = keepNext => P('', { keepNext, spacing: { line: 100, lineRule: 'exact' } });
+      const grid = new Table({
+        width: { size: widths.reduce((a, b) => a + b, 0), type: WidthType.DXA }, columnWidths: widths,
+        indent: { size: 420, type: WidthType.DXA }, margins: { left: 100, right: 100, top: 0, bottom: 0 },
+        rows: rows.map((r, i) => new TableRow({ cantSplit: true, children: r.map((s, c) => cell(widths[c],
+          [P(s, { alignment: 'center', keepNext: !last || i < rows.length - 1 })],
+          { borders: { top: edge, bottom: edge, left: edge, right: edge }, verticalAlign: VerticalAlign.CENTER })) })),
+      });
+      return [gap(true), grid, gap(!last)];
+    };
+
+    const drawNote = ({ note, box, pics, table: isTable }, last, width) => {
+      if (isTable) return drawTable(note, last, width);
       const text = note.trim(), pictures = takePics(pics || '').pics;
       const edge = { style: BorderStyle.SINGLE, size: 6, space: 4, color: '000000' };
       const style = box
@@ -372,7 +409,7 @@ function makeDocument(d, data, plan) {
         const height = Math.round(lines * LINE * spacing / 240 + (fitted.length ? Math.max(...fitted.map(p => p.height)) * 15 + 200 : 0) + 240);
         if (height < sheet.height * 0.5) {
           const inside = [];
-          if (text) inside.push(P(text.split('\n').map((s, i) => new TextRun({ text: s, ...(i ? { break: 1 } : {}) })),
+          if (text) inside.push(P(text.split('\n').map((s, i) => t(s, i ? { break: 1 } : {})),
             { alignment: note.length > 150 ? 'left' : 'center', spacing: { line: spacing, lineRule: 'auto' } }));
           if (pictures.length) inside.push(picturePara(pictures, picHeight(part) * 1.6, Math.floor((width - 820) / 15), { alignment: 'center' }));
           return [P([roundBox(boxWidth, height, inside)], { indent: { left: 420 }, keepNext: !last, keepLines: true,
@@ -380,7 +417,7 @@ function makeDocument(d, data, plan) {
         }
       }
       if (text) {
-        const children = text.split('\n').map((s, i) => new TextRun({ text: s, ...(i ? { break: 1 } : {}) }));
+        const children = text.split('\n').map((s, i) => t(s, i ? { break: 1 } : {}));
         out.push(P(children, { ...style, ...(box ? { alignment: note.length > 150 ? 'left' : 'center' } : {}), keepLines: true,
           keepNext: pictures.length > 0 || !last, spacing: box ? { before: 60, after: pictures.length ? 0 : 120 } : { after: 80 } }));
       }
@@ -560,6 +597,6 @@ function makeDocument(d, data, plan) {
   });
 }
 
-const api = { TYPES, headsOf, isChoice, bracketOf, isCheck, markOf, splitCheck, joinCheck, shuffle, scramble, takePics, matchColumn, picHeight, perRowOf, fitPics, gridLine, typeName, isNote, hasText, PAPERS, paperOf, spacingOf, plainSpacingOf, needsWriting, lineOf, ratioOf, columnWidths, answerLine, upgrade, INFO_KEYS, parse, tidyPaste, cleanItem, makeDocument };
+const api = { TYPES, BOLD, plain, headsOf, isChoice, bracketOf, isCheck, markOf, splitCheck, joinCheck, shuffle, scramble, takePics, tableOf, matchColumn, picHeight, perRowOf, fitPics, gridLine, typeName, isNote, hasText, PAPERS, paperOf, spacingOf, plainSpacingOf, needsWriting, lineOf, ratioOf, columnWidths, answerLine, upgrade, INFO_KEYS, parse, tidyPaste, cleanItem, makeDocument };
 if (typeof module !== 'undefined') module.exports = api; else root.Exam = api;
 })(this);
