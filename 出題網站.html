@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>寶仁英文出考卷工具</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 "Microsoft JhengHei", sans-serif; color: #1f2933; background: #eef1f4; height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 14px; background: #fff; border-bottom: 1px solid #d5dbe1; }
+  header h1 { font-size: 18px; margin: 0 8px 0 0; }
+  #total { margin-left: auto; font-weight: bold; }
+  #saved { color: #2e7d32; font-size: 13px; }
+  #total.bad { color: #c0392b; }
+  button, .filebtn { font: inherit; padding: 4px 12px; border: 1px solid #b8c2cc; background: #fff; border-radius: 6px; cursor: pointer; }
+  button:hover, .filebtn:hover { background: #f0f4f8; }
+  button.main { background: #1f6feb; border-color: #1f6feb; color: #fff; font-weight: bold; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #editor { width: 46%; min-width: 420px; overflow: auto; padding: 14px; }
+  #preview { flex: 1; overflow: auto; padding: 14px; background: #d9dee3; }
+  .card { background: #fff; border: 1px solid #d5dbe1; border-radius: 10px; padding: 12px; margin-bottom: 14px; }
+  input[type=text], input[type=number], select, textarea { font: inherit; padding: 4px 8px; border: 1px solid #b8c2cc; border-radius: 6px; }
+  .info { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+  .info label { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+  .info input { flex: 1; min-width: 0; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .row input[type=text] { flex: 1; min-width: 0; }
+  .letter { font-weight: bold; font-size: 18px; width: 26px; }
+  .num { width: 34px; flex: none; text-align: right; color: #66788a; white-space: nowrap; }
+  .small { padding: 2px 8px; }
+  .hint { color: #66788a; font-size: 13px; margin: 2px 0 8px; }
+  #error { color: #c0392b; white-space: pre-wrap; }
+
+  /* 預覽：A4 橫式 1123 x 794 px */
+  .ratio { display: flex; gap: 10px; align-items: center; justify-content: center; margin: 0 0 6px; }
+  .ratio input { width: 260px; }
+  .page { background: #fff; margin: 0 auto 14px; padding: 33px 33px 27px; box-shadow: 0 1px 6px #0003; overflow: hidden;
+    font: 16px/1.39 "Comic Sans MS", "標楷體", DFKai-SB, cursive; color: #000; display: flex; flex-direction: column; }
+  .head { display: flex; min-height: 68px; font-size: 17.33px; margin-bottom: 2px; flex: none; }
+  .head > div { border: 1.5px solid #000; padding: 4px 9px; white-space: pre-wrap; overflow: hidden; }
+  .cols { flex: 1; display: flex; gap: 33px; min-height: 0; }
+  .col { height: 100%; overflow: hidden; }
+  .col p, .page p { margin: 0; white-space: pre-wrap; }
+  h3 { font-size: 21.33px; margin: 19px 0 8px; text-decoration: underline; }
+  .it { display: flex; }
+  .it > span:first-child { flex: none; width: 28px; }
+  .ind { padding-left: 28px; }
+  .two { display: flex; }
+  .two > div:first-child { width: 52%; }
+  .two > div:last-child { width: 48%; }
+  .match > div:first-child { width: 45%; }
+  .match > div:last-child { width: 55%; }
+  .pair > div:first-child, .pair > div:last-child { width: 50%; }
+  .box { border: 1px solid #000; border-radius: 6px; padding: 0 6px; }
+  .pics { display: flex; gap: 12px; align-items: flex-end; }
+  .pics img { display: block; }
+  .thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px 40px; }
+  .thumbs span { position: relative; border: 1px solid #d5dbe1; border-radius: 6px; padding: 2px; }
+  .thumbs img { display: block; height: 64px; }
+  .thumbs button { position: absolute; top: -6px; right: -6px; padding: 0 5px; line-height: 1.4; }
+  dialog { width: 640px; max-width: 94vw; border: 1px solid #b8c2cc; border-radius: 10px; padding: 16px; }
+  dialog::backdrop { background: #0006; }
+  dialog textarea { width: 100%; resize: vertical; }
+  dialog h2 { font-size: 16px; margin: 0 0 8px; }
+  #pasteError { color: #c0392b; white-space: pre-wrap; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>寶仁英文出考卷工具</h1>
+  <a href="使用說明.html" target="_blank" rel="noopener">📖 使用說明</a>
+  <button class="main" id="download">下載 Word</button>
+  <button id="save">儲存題目檔</button>
+  <label class="filebtn">開啟題目檔 / 匯入 txt<input type="file" id="open" accept=".json,.txt" hidden></label>
+  <button id="sample">載入範例</button>
+  <button id="clear">全部清空</button>
+  <button id="restore">還原上一份</button>
+  <label>紙張 <select id="paper"></select></label>
+  <label title="要學生寫字的大題">手寫行距 <input type="number" id="spacing" min="1" max="3" step="0.01" style="width:70px"></label>
+  <label title="只要圈、勾、寫代號或連線的大題">其他行距 <input type="number" id="spacingPlain" min="1" max="3" step="0.01" style="width:70px"></label>
+  <span id="saved"></span>
+  <span id="total"></span>
+</header>
+<main>
+  <section id="editor">
+    <div id="error"></div>
+    <div class="card info" id="info"></div>
+    <div id="parts"></div>
+    <button id="addPart">＋ 新增大題</button>
+    <button id="pastePart">📋 貼上大題（可用 AI 出題）</button>
+  </section>
+  <section id="preview"></section>
+</main>
+
+<dialog id="paster">
+  <h2>① 請 AI 出題（自己有題目可跳過）</h2>
+  <div class="row">題型 <select id="aiType"></select> 題數 <input type="number" id="aiCount" min="1" max="50" value="10" style="width:70px"> 配分 <input type="number" id="aiScore" min="0" value="10" style="width:70px"></div>
+  <div class="row"><input type="text" id="aiTopic" placeholder="想考什麼，例如 be 動詞 am / is / are"></div>
+  <div class="row"><button id="aiCopy">複製給 AI 的指令</button><span id="aiCopied" class="hint"></span></div>
+  <textarea id="aiPrompt" rows="4" readonly></textarea>
+  <h2 style="margin-top:14px">② 把 AI 的回覆整段貼在這裡</h2>
+  <textarea id="pasteText" rows="9" placeholder="貼上 AI 的回覆。只貼題目（一行一題）也可以，會用上面選的題型和配分。"></textarea>
+  <div id="pasteError"></div>
+  <div class="row"><button class="main" id="pasteAdd">加到考卷後面</button><button id="pasteClose">關閉</button></div>
+  <div class="hint">AI 出的題目和答案可能有錯，加入後請逐題看過。</div>
+</dialog>
+
+<script src="docx.iife.js"></script>
+<script src="layout.js"></script>
+<script src="sample.js"></script>
+<script>
+const KEY = 'exam-maker';
+const PLACEHOLDER = {
+  填空: ['I see ___ elephant at the zoo.'],
+  選詞: ['box → (boxs / boxes / boxies)'],
+  問答: ['Can a fish swim?', '( Yes, it can. / No, it can’t. )'],
+  單選題: ['I have two foots.', 'I have two feet.'],
+  多選題: ['I can swim.', 'She can swim.'],
+  選字填空: ['We fly kites in the ___.'],
+  造句: ['like / I / ice cream'],
+  改錯: ['This are my pencils.'],
+  對照: ['This is a book.', 'These are ___.'],
+  '選擇題(單選)': ['___ is your birthday? It is in May.'],
+  '選擇題(多選)': ['Which are animals?'],
+  是非題: ['A dog can fly.'],
+  連連看: ['big', 'small'],
+  改寫句子: ['He is a doctor.', 'Make a question.'],
+  翻譯: ['我喜歡蘋果。'],
+  單字重組: ['apple', 'a fruit'],
+  看圖作答: ['文字可不填，例如 What is this?'],
+};
+const HELP = {
+  單選題: '題目可以不填；每格打一個選項。',
+  多選題: '題目可以不填；每格打一個選項。',
+  連連看: '左右打「配對好的答案」，印出來右邊會自動打亂。',
+  改寫句子: '左邊打原句，右邊用英文打要怎麼改（可不填）。',
+  翻譯: '打中文句子，下面自動給作答線。',
+  單字重組: '左邊打正確單字，印出來字母會自動打亂；右邊打英文提示（可不填）。',
+  看圖作答: '不打字：圖下面印作答線。打問句：問句下面加作答線。句子裡有 ___：照你打的印。',
+};
+const isPair = type => ['問答', '對照', '連連看', '改寫句子', '單字重組'].includes(type) || Exam.isCheck(type) || Exam.isChoice(type);
+const newPart = () => ({ title: '', score: 10, type: '填空', twoCol: false, breakBefore: false, items: [{ note: '', box: false }, ''] });
+const blank = () => ({ paper: 'B4', info: { 學校: 'Bao-Ren Elementary School', 學期: 'First Semester', 考試: '', 科目: 'Grammar', 班級: '3 (A B C D)', 日期: '' }, parts: [newPart()] });
+const $ = id => document.getElementById(id);
+
+// 建立元素
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+let data = blank();
+try {
+  const saved = localStorage.getItem(KEY);
+  data = saved ? JSON.parse(saved) : Exam.parse(window.SAMPLE || '');
+} catch { /* 沒有暫存或範例時用空白考卷 */ }
+const upgrade = () => {
+  // 還沒有比例設定的舊資料：紙張改回 B4
+  if (!data.ratios) { data.ratios = []; if (data.paper !== 'A4') data.paper = 'B4'; }
+  data.parts.forEach(Exam.upgrade);
+};
+upgrade();
+
+function autosave() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(data));
+    $('saved').textContent = `✓ 已自動暫存 ${new Date().toLocaleTimeString('zh-TW', { hour12: false })}`;
+  } catch {
+    $('saved').textContent = '';
+    $('error').textContent = '無法自動暫存（圖片太多時暫存空間會不夠），離開前請按「儲存題目檔」。';
+  }
+}
+
+let timer;
+function changed() {
+  autosave();
+  clearTimeout(timer);
+  timer = setTimeout(renderPreview, 200);
+  const total = data.parts.reduce((s, p) => s + (p.score || 0), 0);
+  $('total').textContent = `配分合計 ${total} 分` + (total === 100 ? '' : '（不是 100）');
+  $('total').className = total === 100 ? '' : 'bad';
+}
+
+// ---------- 編輯區 ----------
+function move(list, i, step) {
+  const j = i + step;
+  if (j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  renderEditor();
+}
+const btn = (text, title, onclick) => el('button', { type: 'button', className: 'small', textContent: text, title, onclick });
+const field = (value, placeholder, set, extra = {}) =>
+  el('input', { type: 'text', value, placeholder, oninput: e => { set(e.target.value.replace(/[|｜]/g, '/')); changed(); }, ...extra });
+
+function focusItem(pi, ii) {
+  document.querySelector(`[data-pos="${pi}-${ii}"]`)?.focus();
+}
+
+// 每一列都有的：上移、下移、刪除
+const rowTools = (part, ii, what) => [btn('↑', '上移', () => move(part.items, ii, -1)), btn('↓', '下移', () => move(part.items, ii, 1)),
+  btn('✕', `刪除這${what}`, () => { part.items.splice(ii, 1); renderEditor(); })];
+
+// 圖片縮到 500px 以內轉成 JPEG，檔案小、暫存才放得下
+async function toToken(file) {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, 500 / Math.max(img.width, img.height));
+  const canvas = el('canvas', { width: Math.max(1, Math.round(img.width * scale)), height: Math.max(1, Math.round(img.height * scale)) });
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.drawImage(img, 0, 0, canvas.width, canvas.height);
+  img.close();
+  return `{{圖:${canvas.width}x${canvas.height}:${canvas.toDataURL('image/jpeg', 0.85)}}}`;
+}
+async function addPictures(files, put) {
+  try {
+    const tokens = [];
+    for (const file of files) tokens.push(await toToken(file));
+    put(tokens);
+    $('error').textContent = '';
+    renderEditor();
+  } catch { $('error').textContent = '這張圖片打不開，請改用 JPG 或 PNG 檔。'; }
+}
+const chooseFiles = put => el('input', { type: 'file', accept: 'image/*', multiple: true, onchange: e => addPictures([...e.target.files], put) }).click();
+const pictureButton = put => btn('🖼 加圖', '選圖片；也可以在輸入格按 Ctrl+V 貼上', () => chooseFiles(put));
+// 貼上的是圖片就收下，回傳 true
+function pastePictures(e, put) {
+  const files = [...e.clipboardData.files].filter(f => f.type.startsWith('image/'));
+  if (!files.length) return false;
+  e.preventDefault();
+  addPictures(files, put);
+  return true;
+}
+const thumbs = (pics, remove) => el('div', { className: 'thumbs' }, ...pics.map((pic, k) =>
+  el('span', {}, el('img', { src: pic.src }), btn('✕', '拿掉這張圖', () => { remove(k); renderEditor(); }))));
+const tokensOf = pics => pics.map(p => p.token).join('');
+
+function noteRow(part, pi, ii) {
+  const entry = part.items[ii];
+  const text = el('textarea', { rows: 1, value: entry.note, placeholder: '說明文字（Shift+Enter 換行）', style: 'flex:1;min-width:0;resize:vertical',
+    oninput: e => { entry.note = e.target.value; changed(); } });
+  text.rows = Math.max(1, entry.note.split('\n').length);
+  text.dataset.pos = `${pi}-${ii}`;
+  const put = tokens => { entry.pics = (entry.pics || '') + tokens.join(''); };
+  text.onpaste = e => pastePictures(e, put);
+  const pics = Exam.takePics(entry.pics || '').pics;
+  return el('div', {}, el('div', { className: 'row note' }, el('span', { className: 'num', textContent: '說明' }), text,
+    el('label', {}, el('input', { type: 'checkbox', checked: entry.box, onchange: e => { entry.box = e.target.checked; changed(); } }), ' 加框'),
+    pictureButton(put), ...rowTools(part, ii, '段說明')),
+    thumbs(pics, k => { entry.pics = tokensOf(pics.filter((_, i) => i !== k)); }));
+}
+
+function addEntry(part, pi, at, entry) {
+  part.items.splice(at, 0, entry);
+  renderEditor(); focusItem(pi, at);
+}
+const newNote = () => ({ note: '', box: false });
+
+function itemRow(part, pi, ii, number) {
+  if (Exam.isChoice(part.type) || Exam.isCheck(part.type)) return choiceRow(part, pi, ii, number);
+  const pair = isPair(part.type);
+  const { text, pics } = Exam.takePics(part.items[ii]);
+  const prefix = tokensOf(pics);
+  const put = tokens => { part.items[ii] = tokens.join('') + part.items[ii]; };
+  const values = text.split('|').map(s => s.trim());
+  if (part.type === '造句') values.length = 2;
+  const sync = () => {
+    if (pair) part.items[ii] = `${prefix}${values[0] || ''} | ${values[1] || ''}`;
+    else if (part.type === '造句' && values[1]) part.items[ii] = `${prefix}${values[0] || ''} | ${values[1]}`;
+    else part.items[ii] = prefix + (values[0] || '');
+  };
+  const common = {
+    onkeydown: e => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      part.items.splice(ii + 1, 0, '');
+      renderEditor(); focusItem(pi, ii + 1);
+    },
+    // 一次貼很多行 = 很多題；兩欄的題型用 Tab 或 | 分隔
+    onpaste: e => {
+      if (pastePictures(e, put)) return;
+      const lines = e.clipboardData.getData('text').split(/\r?\n/).filter(s => s.trim());
+      if (lines.length < 2) return;
+      e.preventDefault();
+      const added = lines.map(s => Exam.cleanItem(s.replace(/\t/g, pair ? ' | ' : ' ')));
+      part.items.splice(ii, part.items[ii].replace(/\|/g, '').trim() ? 0 : 1, ...added);
+      renderEditor(); changed();
+    },
+  };
+  const hint = PLACEHOLDER[part.type];
+  const row = el('div', { className: 'row' }, el('span', { className: 'num', textContent: `${number}.` }),
+    field(values[0] || '', hint[0], v => { values[0] = v; sync(); }, common));
+  row.children[1].dataset.pos = `${pi}-${ii}`;
+  if (pair) row.append(field(values[1] || '', hint[1], v => { values[1] = v; sync(); }, common));
+  if (part.type === '造句') {
+    const end = el('select', { onchange: e => { values[1] = e.target.value; sync(); changed(); } },
+      el('option', { value: '', textContent: '句尾 .' }), el('option', { value: '?', textContent: '句尾 ?' }));
+    end.value = values[1] === '?' ? '?' : '';
+    row.append(end);
+  }
+  row.append(pictureButton(put), ...rowTools(part, ii, '一題'));
+  return el('div', {}, row, thumbs(pics, k => { part.items[ii] = tokensOf(pics.filter((_, i) => i !== k)) + text; }));
+}
+
+// 單選題、多選題、選擇題：第一行打題目，第二行打選項
+const splitChoice = s => { const [stem, ...options] = s.split('|').map(x => x.trim()); return { stem, options }; };
+function choiceRow(part, pi, ii, number) {
+  const check = Exam.isCheck(part.type);
+  const { text, pics } = Exam.takePics(part.items[ii]);
+  const prefix = tokensOf(pics);
+  const put = tokens => { part.items[ii] = tokens.join('') + part.items[ii]; };
+  const { stem, options } = (check ? Exam.splitCheck : splitChoice)(text);
+  const values = [stem || '', ...options];
+  while (values.length < (check ? 3 : 4)) values.push('');   // 預設：打勾題兩個選項、選擇題三個
+  const save = list => { part.items[ii] = prefix + (check ? Exam.joinCheck(list[0], list.slice(1)) : list.join(' | ')); };
+  const common = {
+    onkeydown: e => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      part.items.splice(ii + 1, 0, '');
+      renderEditor(); focusItem(pi, ii + 1);
+    },
+    onpaste: e => {   // 一行一題：用 Tab 或 | 分隔
+      if (pastePictures(e, put)) return;
+      const lines = e.clipboardData.getData('text').split(/\r?\n/).filter(s => s.trim());
+      if (lines.length < 2) return;
+      e.preventDefault();
+      part.items.splice(ii, part.items[ii].replace(/\|/g, '').trim() ? 0 : 1, ...lines.map(s => Exam.cleanItem(s.replace(/\t/g, ' | '))));
+      renderEditor(); changed();
+    },
+  };
+  const input = (k, hint) => field(values[k], hint, v => { values[k] = v; save(values); }, common);
+  const first = input(0, check ? '題目（可以不填）' : PLACEHOLDER[part.type][0]);
+  first.dataset.pos = `${pi}-${ii}`;
+  const second = el('div', { className: 'row', style: 'padding-left:40px' },
+    ...values.slice(1).flatMap((_, k) => [check ? Exam.markOf(part.type) : `(${String.fromCharCode(65 + k)})`,
+      Object.assign(input(k + 1, check ? PLACEHOLDER[part.type][k] || '選項' : '選項'), { style: 'min-width:110px' })]),
+    btn('＋選項', '多一個選項', () => { save([...values, '']); renderEditor(); }));
+  if (values.length > 3) second.append(btn('－選項', '拿掉最後一個選項', () => { save(values.slice(0, -1)); renderEditor(); }));
+  return el('div', {}, el('div', { className: 'row' }, el('span', { className: 'num', textContent: `${number}.` }), first, pictureButton(put), ...rowTools(part, ii, '一題')),
+    thumbs(pics, k => { part.items[ii] = tokensOf(pics.filter((_, i) => i !== k)) + text; }), second);
+}
+
+function partCard(part, pi) {
+  const type = el('select', { onchange: e => {
+    const from = part.type, to = e.target.value;
+    part.type = to;
+    delete part.write;   // 換題型就重新自動判斷要不要手寫
+    // 換題型時盡量保留打過的字
+    const convert = s => {
+      if (Exam.isCheck(from) || Exam.isChoice(from)) {
+        const { stem, options } = (Exam.isCheck(from) ? Exam.splitCheck : splitChoice)(s);
+        if (Exam.isCheck(to)) return Exam.joinCheck(stem, options);
+        s = [stem, ...options].filter(Boolean).join(' | ');
+        if (Exam.isChoice(to)) s = [stem, ...options].join(' | ');
+      }
+      return isPair(from) && !isPair(to) ? s.split('|').map(x => x.trim()).filter(Boolean).join(' ') : s;
+    };
+    part.items = part.items.map(s => {
+      if (Exam.isNote(s)) return s;
+      const { text, pics } = Exam.takePics(s);
+      return tokensOf(pics) + convert(text);
+    });
+    renderEditor();
+  } }, ...Exam.TYPES.map(t => el('option', { value: t, textContent: t })));
+  type.value = part.type;
+  const check = (label, key) => el('label', {},
+    el('input', { type: 'checkbox', checked: part[key], onchange: e => { part[key] = e.target.checked; changed(); } }), ` ${label}`);
+
+  const split = el('label', { title: '不勾：整大題放在同一欄，放不下就整個移到下一欄' },
+    el('input', { type: 'checkbox', checked: part.allowSplit !== false, onchange: e => { part.allowSplit = e.target.checked; changed(); } }), ' 允許分開（跨左右欄／跨頁）');
+
+  const card = el('div', { className: 'card' },
+    el('div', { className: 'row' }, el('span', { className: 'letter', textContent: String.fromCharCode(65 + pi) }),
+      field(part.title, '題目說明，例如 Circle the correct words.', v => part.title = v),
+      btn('↑', '大題上移', () => move(data.parts, pi, -1)), btn('↓', '大題下移', () => move(data.parts, pi, 1)),
+      btn('✕', '刪除大題', () => { if (confirm('刪除這一大題？')) { data.parts.splice(pi, 1); renderEditor(); } })),
+    el('div', { className: 'row' }, '題型', type, '配分',
+      el('input', { type: 'number', min: 0, value: part.score, style: 'width:70px', oninput: e => { part.score = Number(e.target.value); changed(); } }),
+      ...(['對照', '連連看', '看圖作答'].includes(part.type) ? [] : [check('雙欄', 'twoCol')]), check('從新的一欄開始', 'breakBefore'),
+      el('label', { title: '勾選：用「手寫行距」；不勾：用「其他行距」' },
+        el('input', { type: 'checkbox', checked: Exam.needsWriting(part), onchange: e => { part.write = e.target.checked; changed(); } }), ' 需要手寫'),
+      split));
+  if (part.type === '對照') {
+    const names = Exam.headsOf(part);
+    const set = i => v => { names[i] = v; part.heads = `${names[0] || ''} | ${names[1] || ''}`; };
+    card.append(el('div', { className: 'row' }, '欄名', field(names[0] || '', '左欄', set(0)), field(names[1] || '', '右欄', set(1))));
+  }
+  if (Exam.isCheck(part.type) || Exam.isChoice(part.type)) {
+    const style = el('select', { onchange: e => { part.inline = e.target.value === '1'; changed(); } },
+      el('option', { value: '', textContent: '選項上下排列' }), el('option', { value: '1', textContent: '選項排在同一行' }));
+    style.value = part.inline ? '1' : '';
+    card.append(el('div', { className: 'row' }, '排法', style));
+  }
+  const choose = (label, key, options, current) => {
+    const select = el('select', { onchange: e => { part[key] = e.target.value; changed(); } },
+      ...options.map(([value, textContent]) => el('option', { value, textContent })));
+    select.value = current;
+    return [label, select];
+  };
+  const pictured = part.type === '看圖作答' || part.items.some(x => Exam.takePics(Exam.isNote(x) ? x.pics || '' : x).pics.length);
+  if (pictured) card.append(el('div', { className: 'row' },
+    ...choose('圖片大小', 'picSize', [['小', '小'], ['中', '中'], ['大', '大']], part.picSize || '中'),
+    ...(part.type === '看圖作答' ? choose('每列幾張', 'perRow', [['2', '2'], ['3', '3'], ['4', '4']], String(Exam.perRowOf(part))) : [])));
+  if (HELP[part.type]) card.append(el('div', { className: 'hint', textContent: HELP[part.type] }));
+  let number = 0;
+  card.append(el('div', { className: 'hint', textContent: '按 Enter 新增下一題；可以一次貼上多行。空格打三個底線 ___。說明可以用 ↑↓ 移到任何位置。' }),
+    ...part.items.map((entry, ii) => Exam.isNote(entry) ? noteRow(part, pi, ii) : itemRow(part, pi, ii, ++number)),
+    el('div', { className: 'row' },
+      btn('＋ 新增題目', '', () => addEntry(part, pi, part.items.length, '')),
+      btn('＋ 新增說明', '', () => addEntry(part, pi, part.items.length, newNote())),
+      ...(part.type === '看圖作答' ? [btn('🖼 一次加很多張圖', '每張圖變成一題', () => chooseFiles(tokens => {
+        part.items = part.items.filter(x => Exam.isNote(x) || x.replace(/\|/g, '').trim());   // 拿掉空白題
+        part.items.push(...tokens);
+      }))] : [])));
+  return card;
+}
+
+function renderEditor() {
+  $('paper').value = data.paper || 'B4';
+  $('spacing').value = String(Exam.spacingOf(data));
+  $('spacingPlain').value = String(Exam.plainSpacingOf(data));
+  $('info').replaceChildren(...Exam.INFO_KEYS.map(k => el('label', {}, k, field(data.info[k], '', v => data.info[k] = v))));
+  const scroll = $('editor').scrollTop;
+  $('parts').replaceChildren(...data.parts.map(partCard));
+  $('editor').scrollTop = scroll;
+  changed();
+}
+
+// ---------- 預覽（接近 Word 的樣子） ----------
+const p = (text, className = '', style = '') => el('p', { textContent: text, className, style });
+const numbered = (n, text) => el('div', { className: 'it' }, el('span', { textContent: `${n}.` }), el('p', {}, text));
+
+function pictureRow(pics, height, maxWidth, style = '') {
+  const fitted = Exam.fitPics(pics, height, maxWidth);
+  return el('div', { className: 'pics', style }, ...fitted.map((pic, i) => {
+    const img = el('img', { src: pic.src, style: `width:${pic.width}px;height:${pic.height}px` });
+    return fitted.length > 1 ? el('div', { style: 'display:flex;align-items:flex-end;gap:4px' }, el('span', { textContent: `(${String.fromCharCode(65 + i)})` }), img) : img;
+  }));
+}
+function drawItem(part, source, n, narrow, width) {
+  const { text, pics } = Exam.takePics(source);
+  const node = drawText(part.type, text, n, narrow, part.inline, width, pics.length > 0);
+  if (pics.length) {
+    const indent = part.type === '是非題' || part.type === '選擇題(單選)' ? 81 : part.type === '選擇題(多選)' ? 105 : 28;
+    const avail = Math.round(width / 15 * (narrow ? 0.48 : 1));
+    node.firstChild.after(pictureRow(pics, Exam.picHeight(part), avail - indent - 7, `margin:3px 0 6px ${indent}px`));
+  }
+  return node;
+}
+function drawText(type, s, n, narrow, inline, width, pictured) {
+  const answer = Exam.answerLine(width, narrow);
+  const [a, b = ''] = s.split('|').map(x => x.trim());
+  const wrap = (...c) => el('div', {}, ...c);
+  if (Exam.isChoice(type)) {
+    const choices = s.split('|').slice(1).map(x => x.trim()).filter(Boolean).map((c, i) => `(${String.fromCharCode(65 + i)}) ${c}`);
+    const indent = type === '選擇題(多選)' ? 105 : 81;
+    const stem = el('div', { className: 'it' }, el('span', { textContent: Exam.bracketOf(type), style: `width:${indent - 28}px;white-space:pre` }),
+      el('span', { textContent: `${n}.`, style: 'width:28px;flex:none' }), el('p', { textContent: a }));
+    const list = el('div', { style: `margin:0 0 5px ${indent}px;display:flex;flex-wrap:wrap;flex-direction:${inline ? 'row' : 'column'}` },
+      ...choices.map(c => el('span', { textContent: c, style: inline ? `min-width:${100 / choices.length}%;padding-right:6px` : '' })));
+    return wrap(stem, list);
+  }
+  if (type === '問答') return wrap(numbered(n, a), p(b, 'ind', 'margin-bottom:5px'));
+  if (Exam.isCheck(type)) {
+    const { stem, options } = Exam.splitCheck(s);
+    const choices = options.filter(Boolean).map(c => `${Exam.markOf(type)} ${c}`);
+    const titled = stem !== '' || pictured;
+    const head = titled ? [numbered(n, stem)] : [];
+    if (!inline) return wrap(...head, ...(titled ? [] : [numbered(n, choices[0] || '')]),
+      ...choices.slice(titled ? 0 : 1).map(c => p(c, 'ind')), el('div', { style: 'height:5px' }));
+    const list = el('div', { style: 'display:flex;flex-wrap:wrap;flex:1' },
+      ...choices.map(c => el('span', { textContent: c, style: `min-width:${100 / choices.length}%;padding-right:6px` })));
+    return wrap(...head, el('div', { className: titled ? 'ind' : 'it', style: `margin-bottom:5px${titled ? ';display:flex' : ''}` },
+      ...(titled ? [] : [el('span', { textContent: `${n}.` })]), list));
+  }
+  if (type === '是非題') return wrap(el('div', { className: 'it', style: 'margin-bottom:5px' },
+    el('span', { textContent: '(      )', style: 'width:53px;white-space:pre' }), el('span', { textContent: `${n}.`, style: 'width:28px;flex:none' }), el('p', { textContent: s })));
+  if (type === '改寫句子' || type === '翻譯') return wrap(numbered(n, b ? `${a} (${b})` : a), p(answer, 'ind', 'margin:7px 0'));
+  if (type === '單字重組') return wrap(numbered(n, `${Exam.scramble(a)}${b ? ` (${b})` : ''}  __________`), el('div', { style: 'height:5px' }));
+  if (type === '造句') return wrap(numbered(n, a ? el('span', { className: 'box', textContent: a }) : ''), p(`${answer} ${b || '.'}`, 'ind', 'margin:8px 0 7px'));
+  if (type === '改錯') return wrap(numbered(n, a), p(`${answer} ${/[?？]$/.test(a) ? '?' : '.'}`, 'ind', 'margin:7px 0'));
+  return wrap(numbered(n, s), el('div', { style: 'height:3px' }));
+}
+
+function drawNote(part, { note, box, pics }, width) {
+  const pictures = Exam.takePics(pics || '').pics;
+  const style = box ? `text-align:${note.length > 150 ? 'left' : 'center'};border:1px solid #000;border-radius:6px;margin:4px 13px 8px 25px;padding:2px 6px` : 'margin-bottom:5px';
+  return el('div', { className: box ? '' : 'ind', style },
+    ...(note.trim() ? [el('p', { textContent: note.trim() })] : []),
+    ...(pictures.length ? [pictureRow(pictures, Exam.picHeight(part) * 1.6, Math.floor((width - 820) / 15), box ? 'justify-content:center;margin:4px 0' : 'margin:4px 0')] : []));
+}
+
+// 每個區塊不拆開：標題和說明跟著下一題
+function blocks(part, pi, width) {
+  const entries = part.items.map(x => Exam.isNote(x) ? x : Exam.cleanItem(x)).filter(Exam.hasText);
+  const out = [];
+  let pending = [el('h3', { textContent: `${String.fromCharCode(65 + pi)}. ${part.title} (${part.score}%)` })];
+  let n = 0, group = [];
+  const push = node => { out.push(el('div', {}, ...pending, node)); pending = []; };
+  const flush = () => {
+    if (part.type === '對照') {
+      const pairRow = (l, r) => el('div', { className: 'two pair' }, el('div', {}, l), el('div', {}, r));
+      group.forEach((s, i) => {
+        const { text, pics } = Exam.takePics(s);
+        const [a = '', b = ''] = text.split('|').map(x => x.trim());
+        const left = el('div', {}, numbered(++n, a), ...(pics.length ? [pictureRow(pics, Exam.picHeight(part), Math.floor((width / 2 - 620) / 15), 'margin:3px 0 6px 28px')] : []));
+        const row = pairRow(left, p(b, '', 'margin-bottom:5px'));
+        const names = !i && n === 1 ? Exam.headsOf(part) : [];
+        if (!names.some(x => x)) return push(row);
+        const head = name => el('p', { textContent: name, style: 'width:140px;margin:4px 0 8px 28px;border:1px solid #000;border-radius:6px;text-align:center' });
+        push(el('div', {}, pairRow(head(names[0] || ''), head(names[1] || '')), row));
+      });
+      group = [];
+      return;
+    }
+    if (part.type === '看圖作答') {
+      const per = Exam.perRowOf(part), cellPx = Math.floor(Math.floor(width / per) / 15);
+      for (let start = 0; start < group.length; start += per) {
+        const cells = group.slice(start, start + per).map(s => {
+          const { text, pics } = Exam.takePics(s);
+          const lines = [...(text ? [text] : []), ...(text.includes('__________') ? [] : [text ? Exam.gridLine(cellPx) : '__________'])];
+          return el('div', { style: `width:${cellPx}px;padding-bottom:11px` }, p(`${++n}.`),
+            ...(pics.length ? [pictureRow(pics, Exam.picHeight(part), cellPx - 16, 'justify-content:center;margin:3px 0 5px')] : []),
+            ...lines.map(line => p(line, '', 'text-align:center')));
+        });
+        push(el('div', { style: 'display:flex' }, ...cells));
+      }
+      group = [];
+      return;
+    }
+    if (part.type === '連連看') {
+      const pairs = group.map(s => { const { text, pics } = Exam.takePics(s); return { pics, sides: text.split('|').map(x => x.trim()) }; });
+      const right = Exam.shuffle(pairs.map(x => x.sides[1] || ''));
+      const height = Exam.picHeight(part) * 0.75, cap = Math.round(width * 0.45) - 420;
+      const content = Math.round(Exam.matchColumn(pairs.map(x => ({ pics: x.pics, a: x.sides[0] })), height, cap) / 15);
+      pairs.forEach(({ pics, sides: [a] }, i) => {
+        const left = el('div', { style: `display:flex;gap:4px;align-items:center;width:${content}px` },
+          ...(pics.length ? [pictureRow(pics, height, Math.floor((cap - 200) / 15))] : []), a);
+        push(el('div', { className: 'two match', style: 'align-items:center;margin-bottom:11px' },
+          el('div', { style: 'display:flex;align-items:center' }, Object.assign(numbered(++n, left), { style: 'align-items:center' }), el('span', { textContent: '●', style: 'padding-left:6px;font-size:1.35em' })),
+          el('div', {}, p(`●　${right[i]}`, '', 'padding-left:60px'))));
+      });
+      group = [];
+      return;
+    }
+    const two = part.twoCol && group.length > 1;
+    const body = group.map(s => drawItem(part, s, ++n, two, width));
+    if (two) {
+      const half = Math.ceil(body.length / 2);
+      for (let i = 0; i < half; i++) push(el('div', { className: 'two' }, el('div', {}, body[i]), el('div', {}, body[i + half] || '')));
+    } else body.forEach(push);
+    group = [];
+  };
+  for (const entry of entries) {
+    if (!Exam.isNote(entry)) { group.push(entry); continue; }
+    flush();
+    pending.push(drawNote(part, entry, width));
+  }
+  flush();
+  if (pending.length) out.push(el('div', {}, ...pending));
+  out.forEach((block, bi) => {
+    block.dataset.id = `${pi}-${bi}`;
+    block.style.lineHeight = 1.39 * Exam.lineOf(data, part);
+    const title = block.querySelector('h3');
+    if (title) title.style.lineHeight = 1.39 * Exam.spacingOf(data);
+  });
+  return out;
+}
+
+let plan = null;   // 有調過比例時，下載的 Word 照預覽分欄分頁
+
+function ratioBar(index) {
+  const value = Exam.ratioOf(data, index);
+  const label = el('span', { textContent: `左 ${value}%　右 ${100 - value}%` });
+  const set = v => { data.ratios[index] = v; changed(); };
+  return el('div', { className: 'ratio' }, el('b', { textContent: `第 ${index + 1} 頁` }),
+    el('input', { type: 'range', min: 30, max: 70, value,
+      oninput: e => label.textContent = `左 ${e.target.value}%　右 ${100 - e.target.value}%`,
+      onchange: e => set(Number(e.target.value)) }),
+    label, btn('對半', '這一頁改回左右各一半', () => set(50)));
+}
+
+function renderPreview() {
+  const box = $('preview');
+  const scroll = box.scrollTop;
+  box.replaceChildren();
+  const sheet = Exam.paperOf(data);
+  const px = twips => Math.round(twips / 15);
+  const pageWidth = px(sheet.width);
+  const custom = sheet.cols === 2 && data.ratios.some(r => r && r !== 50);
+  const pages = [];
+  let cols, col, width, used = sheet.cols;
+  const nextColumn = () => {
+    if (used === sheet.cols) {
+      const page = el('div', { className: 'page', style: `width:${pageWidth}px;height:${px(sheet.height)}px` });
+      if (sheet.cols === 2) box.append(ratioBar(pages.length));
+      if (!pages.length) page.append(header(sheet, pageWidth - 66));
+      cols = el('div', { className: 'cols', style: `line-height:${1.39 * Exam.spacingOf(data)}` });
+      page.append(cols);
+      box.append(page);
+      pages.push(page);
+      used = 0;
+    }
+    width = Exam.columnWidths(sheet, Exam.ratioOf(data, pages.length - 1))[used];
+    col = el('div', { className: 'col', style: `width:${px(width)}px` });
+    cols.append(col);
+    used++;
+  };
+  // 自訂比例時留一點空間，避免 Word 的行高稍大而擠到下一欄
+  const tooTall = node => node.offsetTop + node.offsetHeight - col.offsetTop > col.clientHeight * (custom ? 0.95 : 1);
+  nextColumn();
+  data.parts.forEach((part, pi) => {
+    if (part.breakBefore && pi) nextColumn();
+    // 換到新欄時寬度可能不同，區塊要照新欄寬重畫
+    const place = bi => {
+      let block = blocks(part, pi, width)[bi];
+      col.append(block);
+      if (tooTall(block) && col.children.length > 1) {
+        block.remove();
+        nextColumn();
+        col.append(blocks(part, pi, width)[bi]);
+      }
+    };
+    const count = blocks(part, pi, width).length;
+    if (part.allowSplit === false) {
+      let whole = el('div', {}, ...blocks(part, pi, width));
+      col.append(whole);
+      if (!tooTall(whole)) return;
+      if (col.children.length > 1) {
+        whole.remove();
+        nextColumn();
+        whole = el('div', {}, ...blocks(part, pi, width));
+        col.append(whole);
+        if (!tooTall(whole)) return;
+      }
+      whole.remove();   // 整大題比一欄還高，只能拆開
+    }
+    for (let bi = 0; bi < count; bi++) place(bi);
+  });
+  plan = custom ? pages.map(page => [...page.querySelectorAll('.col')].map(c => [...c.querySelectorAll('[data-id]')].map(e => e.dataset.id))) : null;
+  // 排完版再縮放到視窗寬度
+  const zoom = Math.min(1, (box.clientWidth - 30) / pageWidth);
+  for (const page of pages) page.style.zoom = zoom;
+  box.scrollTop = scroll;
+}
+window.onresize = () => renderPreview();
+
+function header(sheet, width) {
+  const i = data.info, wide = sheet.cols === 2, k = width / 1057;
+  const box = (w, ...c) => el('div', { style: `width:${w}px;flex:none` }, ...c);
+  const info = box(wide ? Math.round(580 * k) : width, el('span', { style: 'font-size:18.67px' }, el('b', { textContent: i.學校 }), `   ${i.學期}    ${i.考試}    (${i.科目})`),
+    `\nClass: ${i.班級}  Name: __________  Number: ______  Date: ${i.日期 || '________'}`);
+  info.style.paddingTop = '9px';
+  const w = wide ? [150, 133, 143].map(x => Math.round(x * k)) : Array(3).fill(Math.floor((width - 26) / 3));
+  const boxes = [box(w[0], 'Score\n\n', el('span', { style: 'float:right;margin-top:-6px', textContent: '/ 100' })),
+    box(w[1], 'Average ', el('span', { style: 'font-size:14.67px', textContent: '全學年平均' })), box(w[2], 'Parent 家長簽名')];
+  const row = (...c) => el('div', { className: 'head', style: 'justify-content:space-between' }, ...c);
+  return wide ? row(info, ...boxes) : el('div', { style: 'flex:none' }, row(info), el('div', { style: 'height:7px' }), row(...boxes));
+}
+
+// ---------- 按鈕 ----------
+const fileName = ext => `${(data.info.考試 || '考卷').replace(/[\\/:*?"<>|]/g, '_')}.${ext}`;
+function download(blob, name) {
+  const a = el('a', { href: URL.createObjectURL(blob), download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function replaceData(next) {
+  try { localStorage.setItem(KEY + '-backup', JSON.stringify(data)); } catch {
+    if (!confirm('暫存空間不夠，無法保留目前這份（之後不能用「還原上一份」找回）。還是要取代嗎？')) return;
+  }
+  data = next;
+  upgrade();
+  $('error').textContent = '';
+  renderEditor();
+}
+
+$('download').onclick = async () => {
+  try {
+    renderPreview();   // 確保分頁是最新的
+    download(await docx.Packer.toBlob(Exam.makeDocument(docx, data, plan)), fileName('docx'));
+    $('error').textContent = '';
+  } catch (e) { $('error').textContent = `產生失敗：${e.message}`; }
+};
+$('save').onclick = () => download(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), fileName('json'));
+$('paper').append(...Object.entries(Exam.PAPERS).map(([value, p]) => el('option', { value, textContent: p.label })));
+$('paper').onchange = e => { data.paper = e.target.value; changed(); };
+for (const [id, key, current] of [['spacing', 'spacing', Exam.spacingOf], ['spacingPlain', 'spacingPlain', Exam.plainSpacingOf]]) {
+  $(id).oninput = e => {   // 邊打邊看；超出範圍的數字先不套用
+    const v = Number(e.target.value);
+    if (v >= 1 && v <= 3) { data[key] = Math.round(v * 100) / 100; changed(); }
+  };
+  $(id).onchange = () => $(id).value = String(current(data));
+}
+$('open').onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const next = /\.json$/i.test(file.name) ? JSON.parse(text) : Exam.parse(text);
+    if (!next.info || !Array.isArray(next.parts)) throw new Error('這不是題目檔');
+    if (confirm('用這個檔案取代目前的內容？')) replaceData(next);
+  } catch (err) { $('error').textContent = `開啟失敗：${err.message}`; }
+};
+$('sample').onclick = () => { if (confirm('用範例取代目前的內容？')) replaceData(Exam.parse(window.SAMPLE)); };
+$('clear').onclick = () => { if (confirm('清空全部題目？')) replaceData(blank()); };
+$('restore').onclick = () => {
+  const backup = localStorage.getItem(KEY + '-backup');
+  if (!backup) { alert('目前沒有上一份可以還原'); return; }
+  if (confirm('換回上一份內容？（目前這份會變成「上一份」）')) replaceData(JSON.parse(backup));
+};
+$('addPart').onclick = () => { data.parts.push(newPart()); renderEditor(); $('parts').lastElementChild.scrollIntoView(); };
+
+// ---------- 貼上大題 (AI 出題) ----------
+// 每種題型：預設大題標題、一行怎麼寫、範例
+const AI_FORMATS = {
+  填空: ['Fill in the blanks.', '一行一題，空格用 ___。', ['I ___ a student.']],
+  問答: ['Answer the questions.', '問句 | ( 兩種回答 )', ['Can a bird fly? | ( Yes, it can. / No, it can’t. )']],
+  選詞: ['Circle the correct words.', '單字 → (選項 / 選項 / 選項)', ['bus → (buss / buses / busies)']],
+  單選題: ['Check the correct sentence.', '一行一題，正確和錯誤的句子用 | 分開。', ['I have two feet. | I have two foots.']],
+  多選題: ['Check all the correct sentences.', '一行一題，每個句子用 | 分開。', ['I can swim. | He can swims. | We can sing.']],
+  造句: ['Make sentences.', '打散的單字用 / 分開；問句最後加「 | ?」。', ['apples / like / I', 'you / do / like / milk | ?']],
+  改錯: ['Correct the sentences.', '一行一個有錯的句子。', ['He are my friend.']],
+  選字填空: ['Choose and fill in the blanks.', '第一行用「字庫:」列出可選的字，之後一行一題，空格用 ___。', ['字庫: run / swim / jump', 'Fish can ___.']],
+  對照: ['Change the sentences to the positive or negative.', '肯定句 | 否定句，要學生寫的字換成 ___。', ['I like cats. | I ___ like cats.']],
+  '選擇題(單選)': ['Choose the correct answer.', '題目 | 選項 | 選項 | 選項', ['She ___ a student. | am | is | are']],
+  '選擇題(多選)': ['Choose all the correct answers.', '題目 | 選項 | 選項 | 選項', ['Which are animals? | dog | pen | cat']],
+  是非題: ['Write O or X.', '一行一個句子。', ['A cat can bark.']],
+  連連看: ['Match the words.', '左邊 | 右邊（寫配對好的答案，程式會自己打亂）', ['big | small']],
+  改寫句子: ['Rewrite the sentences.', '原句 | 英文的改寫要求', ['He is a nurse. | Make a question.']],
+  翻譯: ['Translate into English.', '一行一個中文句子。', ['我有一隻狗。']],
+  單字重組: ['Unscramble the words.', '正確單字 | 簡短英文提示', ['tiger | an animal']],
+};
+$('aiType').append(...Object.keys(AI_FORMATS).map(t => el('option', { value: t, textContent: t })));
+
+const aiHeader = () => {
+  const type = $('aiType').value;
+  return `# ${AI_FORMATS[type][0]} | ${Number($('aiScore').value) || 0} | ${type}`;
+};
+function aiPrompt() {
+  const type = $('aiType').value, [title, rule, examples] = AI_FORMATS[type];
+  return [
+    '請幫台灣小學三年級學生出一個英文考卷大題。',
+    `想考的重點：${$('aiTopic').value.trim() || '（請填寫）'}`,
+    `題型：${type}，共 ${$('aiCount').value} 題。`,
+    '',
+    '請只回覆一個用 ``` 包起來的程式碼區塊，不要解釋，不要附答案。',
+    '第一行是大題標題，格式固定如下（標題可以改成更貼切的英文）：',
+    aiHeader(),
+    `接下來${rule}`,
+    '範例（不要照抄）：',
+    ...examples,
+    '',
+    type === '翻譯' ? '大題標題用英文。用字要簡單。' : '除了「字庫:」這三個字，內容全部用英文。用字要簡單。',
+    '不要編號，不要加粗體或其他符號。',
+  ].join('\n');
+}
+const showPrompt = () => { $('aiPrompt').value = aiPrompt(); $('aiCopied').textContent = ''; };
+for (const id of ['aiType', 'aiCount', 'aiScore', 'aiTopic']) $(id).oninput = showPrompt;
+
+$('pastePart').onclick = () => { showPrompt(); $('pasteError').textContent = ''; $('paster').showModal(); };
+$('pasteClose').onclick = () => $('paster').close();
+$('aiCopy').onclick = async () => {
+  showPrompt();
+  try { await navigator.clipboard.writeText($('aiPrompt').value); } catch { $('aiPrompt').select(); document.execCommand('copy'); }
+  $('aiCopied').textContent = '✓ 已複製，貼到 AI 對話框即可';
+};
+$('pasteAdd').onclick = () => {
+  if (!$('pasteText').value.trim()) { $('pasteError').textContent = '還沒有貼上內容。'; return; }
+  let parts;
+  try { parts = Exam.parse(Exam.tidyPaste($('pasteText').value, aiHeader())).parts; }
+  catch (e) { $('pasteError').textContent = `看不懂貼上的內容：${e.message}`; return; }
+  const questions = part => part.items.filter(x => !Exam.isNote(x));
+  if (parts.some(p => !questions(p).length)) { $('pasteError').textContent = '有大題沒有任何題目。'; return; }
+  // 考卷只有翻譯題可以有中文；多半是 AI 的聊天文字混進來了
+  const chinese = parts.filter(p => p.type !== '翻譯').flatMap(p => p.items.map(x => Exam.isNote(x) ? x.note : x)).filter(s => /[\u4e00-\u9fff]/.test(s));
+  const summary = parts.map(p => `・${p.type}「${p.title}」${questions(p).length} 題，${p.score} 分\n　第一題：${questions(p)[0].slice(0, 60)}`).join('\n');
+  const warning = chinese.length ? `\n\n注意：下面這些行有中文，如果是多餘的文字，請按「取消」，刪掉後再加入：\n${chinese.slice(0, 3).join('\n')}` : '';
+  if (!confirm(`要加入 ${parts.length} 大題：\n${summary}${warning}`)) return;
+  // 原本空白的大題順手拿掉
+  const kept = data.parts.filter(p => p.title || p.items.some(Exam.hasText));
+  replaceData({ ...data, parts: [...kept, ...parts] });
+  $('pasteText').value = '';
+  $('paster').close();
+  $('parts').lastElementChild.scrollIntoView();
+};
+
+renderEditor();
+</script>
+</body>
+</html>

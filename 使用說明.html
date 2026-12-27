@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>使用說明｜寶仁英文出考卷工具</title>
+<style>
+  body { margin: 0; font: 17px/1.8 "Microsoft JhengHei", sans-serif; color: #1f2933; background: #eef1f4; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 20px 60px; }
+  section, nav { background: #fff; border: 1px solid #d5dbe1; border-radius: 10px; padding: 8px 24px 16px; margin-bottom: 16px; }
+  h1 { font-size: 26px; }
+  h2 { font-size: 20px; border-bottom: 2px solid #1f6feb; padding-bottom: 4px; }
+  h3 { font-size: 17px; margin-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #c8d0d8; padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f0f4f8; }
+  b.k { border: 1px solid #b8c2cc; border-radius: 5px; padding: 0 6px; font-weight: normal; background: #f7f9fb; white-space: nowrap; }
+  pre { background: #f7f9fb; border: 1px solid #d5dbe1; border-radius: 6px; padding: 10px 14px; overflow-x: auto; font: 15px/1.6 Consolas, "Microsoft JhengHei", monospace; }
+  .warn { background: #fff8e1; border-left: 4px solid #f0ad00; padding: 8px 14px; }
+</style>
+</head>
+<body>
+<main>
+<h1>寶仁英文出考卷工具　使用說明</h1>
+
+<nav>
+  <h2>目錄</h2>
+  <ol>
+    <li><a href="#start">三步驟出一份考卷</a></li>
+    <li><a href="#edit">編輯大題和題目</a></li>
+    <li><a href="#types">各種題型怎麼打</a></li>
+    <li><a href="#pictures">圖片與看圖題</a></li>
+    <li><a href="#layout">版面調整</a></li>
+    <li><a href="#save">存檔與找回內容</a></li>
+    <li><a href="#txt">用文字檔 (txt) 匯入</a></li>
+    <li><a href="#faq">常見問題</a></li>
+  </ol>
+</nav>
+
+<section id="start">
+  <h2>1. 三步驟出一份考卷</h2>
+  <ol>
+    <li>雙擊「出題網站.html」，用 Edge 或 Chrome 開啟。不需要上網。</li>
+    <li>左邊填表頭（學校、考試、班級…）和題目，右邊會即時預覽。</li>
+    <li>按 <b class="k">下載 Word</b>，打開檢查後，需要 PDF 再從 Word 另存。</li>
+  </ol>
+  <p class="warn">右邊的預覽是接近 Word 的樣子。分欄、換頁和字的位置，以下載的 Word 檔為準，印之前請打開看一遍。</p>
+</section>
+
+<section id="edit">
+  <h2>2. 編輯大題和題目</h2>
+  <ul>
+    <li><b class="k">＋ 新增大題</b>：加一個大題，會先帶一段空白說明和一題。</li>
+    <li><b class="k">＋ 新增題目</b>、<b class="k">＋ 新增說明</b>：加在這個大題的最下面，再用 ↑↓ 移到想要的位置。</li>
+    <li><b class="k">↑</b> <b class="k">↓</b> <b class="k">✕</b>：上移、下移、刪除。大題字母和題號會自動重編。</li>
+    <li>打完一題按 <b class="k">Enter</b>，直接新增下一題。</li>
+    <li>一次<b>貼上很多行</b>，會自動分成很多題。</li>
+    <li>要留空格，打三個底線 <code>___</code>，印出來會自動變成適合手寫的長度。</li>
+  </ul>
+  <h3>說明文字</h3>
+  <p>說明可以放在任何兩題之間，例如範例句、字庫。沒打字就不會印出來。勾 <b class="k">加框</b> 會印成置中的方框；<b class="k">Shift+Enter</b> 可以換行。</p>
+  <h3>一次貼上整個大題（可用 AI 出題）</h3>
+  <ol>
+    <li>按最下面的 <b class="k">📋 貼上大題</b>。</li>
+    <li>選題型、題數、配分，寫想考的重點，按 <b class="k">複製給 AI 的指令</b>。</li>
+    <li>把指令貼給 AI，再把它的回覆整段複製，貼進第二個框。</li>
+    <li>按 <b class="k">加到考卷後面</b>，確認題數後加入。原有的大題不會被取代，加錯了可以按 <b class="k">還原上一份</b>。</li>
+  </ol>
+  <p>自己打好的題目也能用：一行一題貼進去，會用上面選的題型和配分。<b>AI 出的題目和答案可能有錯，請逐題看過。</b>圖片要加入後再用「🖼 加圖」放上去。</p>
+  <h3>配分</h3>
+  <p>右上角會顯示配分合計，不是 100 分時會變紅色。</p>
+</section>
+
+<section id="types">
+  <h2>3. 各種題型怎麼打</h2>
+  <table>
+    <tr><th>題型</th><th>每一題要打什麼</th><th>印出來</th></tr>
+    <tr><td>填空</td><td>一句話，空格打 ___</td><td>編號的句子</td></tr>
+    <tr><td>問答</td><td>問句、回答兩格</td><td>問句一行，回答在下一行</td></tr>
+    <tr><td>選詞</td><td>例如 box → (boxs / boxes / boxies)</td><td>編號的句子，讓學生圈選</td></tr>
+    <tr><td>單選題</td><td>題目（可不填）一格，每個選項一格</td><td>每個選項前有 ❍，勾一個</td></tr>
+    <tr><td>多選題</td><td>同上</td><td>每個選項前有 ☐，可勾多個</td></tr>
+    <tr><td>選擇題(單選)</td><td>題目一格，選項各一格</td><td>作答括號、題號、(A)(B)(C)</td></tr>
+    <tr><td>選擇題(多選)</td><td>同上</td><td>括號比較寬。請在大題標題寫明可以多選</td></tr>
+    <tr><td>造句</td><td>例如 like / I / ice cream，右邊選句尾 . 或 ?</td><td>提示詞加框，下面是作答線</td></tr>
+    <tr><td>改錯</td><td>一句有錯的句子</td><td>句子下面是作答線</td></tr>
+    <tr><td>選字填空</td><td>用說明打字庫並勾加框，題目打法同填空</td><td>字庫方框＋填空題</td></tr>
+    <tr><td>對照</td><td>左句、右句兩格；上方可改欄名</td><td>左右兩欄對齊，欄名加框</td></tr>
+    <tr><td>是非題</td><td>一個句子</td><td>前面有作答括號，寫 O 或 X</td></tr>
+    <tr><td>連連看</td><td>左、右兩格，打配對好的答案</td><td>兩欄加圓點，右欄自動打亂</td></tr>
+    <tr><td>改寫句子</td><td>原句一格，怎麼改一格（可不填）</td><td>句子下面是作答線</td></tr>
+    <tr><td>翻譯</td><td>中文句子</td><td>句子下面是作答線</td></tr>
+    <tr><td>單字重組</td><td>正確單字、英文提示（可不填）</td><td>字母自動打亂，後面是作答線</td></tr>
+    <tr><td>看圖作答</td><td>每題一張圖，文字可不填</td><td>一列 2～4 張圖，下面是作答線</td></tr>
+  </table>
+  <p><b>單選題、多選題</b>和<b>選擇題</b>可以在「排法」選<b>上下排列</b>或<b>排在同一行</b>。句子太長時，同一行會自動折行。</p>
+</section>
+
+<section id="pictures">
+  <h2>4. 圖片與看圖題</h2>
+  <h3>任何題型都能加圖</h3>
+  <ul>
+    <li>在那一題右邊按 <b class="k">🖼 加圖</b> 選圖片，或在輸入格裡按 <b class="k">Ctrl+V</b> 貼上複製的圖。</li>
+    <li>圖片會印在題目下面。一題放兩張以上會並排，並標上 (A)(B)(C)，可以出「圈圖片」的題目。</li>
+    <li>圖下方的小圖按 <b class="k">✕</b> 可以拿掉。大題上方可以選圖片大小（小、中、大）。</li>
+    <li>說明也能加圖，適合「看一張大圖回答好幾題」。</li>
+    <li>連連看的題目加圖，就是「圖片連單字」：左格可以空著，右格打單字。</li>
+  </ul>
+  <h3>看圖作答</h3>
+  <ul>
+    <li>題型選「看圖作答」，按 <b class="k">🖼 一次加很多張圖</b>，每張圖變成一題。</li>
+    <li>可以選每列放 2、3 或 4 張。</li>
+    <li>文字不填：圖下面只印作答線。打問句（例如 What is this?）：問句下面加作答線。打含 ___ 的句子：照你打的印。</li>
+  </ul>
+  <p class="warn">圖片請用 JPG 或 PNG。圖片存在題目檔 (.json) 裡；圖很多時自動暫存可能放不下，畫面會提醒，請按「儲存題目檔」。txt 匯入不能帶圖片。</p>
+</section>
+
+<section id="layout">
+  <h2>5. 版面調整</h2>
+  <table>
+    <tr><th>設定</th><th>用途</th></tr>
+    <tr><td>紙張</td><td>B4 橫式兩欄（預設）、B5 直式單欄、A4 橫式兩欄。列印時印表機要選同一種紙。</td></tr>
+    <tr><td>手寫行距</td><td>要學生寫字的大題用，1.00 到 3.00，預設 1.5。</td></tr>
+    <tr><td>其他行距</td><td>只要圈、勾、寫代號或連線的大題用，預設 1.25。想少一頁可以調小，看預覽的頁數。</td></tr>
+    <tr><td>需要手寫</td><td>每個大題上的勾選框。程式依題型自動勾，可以自己改。</td></tr>
+    <tr><td>每頁上方的滑桿</td><td>調整那一頁左右欄的寬度比例，按 <b class="k">對半</b> 回到各一半。內容移到別頁後要再看一次。</td></tr>
+    <tr><td>雙欄</td><td>同一大題分成左右兩排，適合很短的題目。</td></tr>
+    <tr><td>從新的一欄開始</td><td>這一大題換到下一欄。可能留下大片空白，看預覽決定。</td></tr>
+    <tr><td>允許分開</td><td>勾著：排不下時接到下一欄或下一頁。不勾：整大題一起移過去（比一整欄還長時仍會拆開）。</td></tr>
+  </table>
+</section>
+
+<section id="save">
+  <h2>6. 存檔與找回內容</h2>
+  <ul>
+    <li><b>自動暫存</b>：打字時會自動存在瀏覽器裡，關掉再開還在。</li>
+    <li><b class="k">儲存題目檔</b>：把整份考卷存成 .json 檔，下次按 <b class="k">開啟題目檔 / 匯入 txt</b> 叫回來。</li>
+    <li><b class="k">還原上一份</b>：按了全部清空、載入範例或開啟別的檔案後，可以換回原本那份（只保留最近一份）。</li>
+  </ul>
+  <p class="warn">清除瀏覽資料、換電腦、換瀏覽器或用無痕視窗，自動暫存的內容就看不到。<b>每份考卷出完，請按一次「儲存題目檔」。</b>也不要同時開兩個分頁編輯，後改的會蓋掉另一邊。</p>
+</section>
+
+<section id="txt">
+  <h2>7. 用文字檔 (txt) 匯入</h2>
+  <p>習慣用記事本打題目的話，照下面格式打好，存成 UTF-8 編碼的 .txt，再按 <b class="k">開啟題目檔 / 匯入 txt</b>。匯入會<b>整份取代</b>網頁上的內容。</p>
+<pre>學校: Bao-Ren Elementary School
+學期: First Semester
+考試: Sample Test
+科目: Grammar
+班級: 3 (A B C D)
+日期:
+
+# Write a or an. | 10 | 填空
+I see ___ elephant at the zoo.
+He has ___ red kite.
+Do you want ___ egg?
+There is ___ panda in the picture.
+She eats ___ orange after lunch.
+
+# Read the question and circle the answer. | 5 | 問答
+Can a fish swim? | ( Yes, it can. / No, it can’t. )
+Where is the frog? | ( In the pond. / At seven o’clock. )
+
+# Circle the correct plural. | 10 | 選詞 | 雙欄
+box → (boxs / boxes / boxies)
+baby → (babys / babyes / babies)
+leaf → (leafs / leaves / leafes)
+bus → (buss / buses / busies)
+tooth → (tooths / teeth / teeths)
+mouse → (mouses / mice / mices)
+
+# Check (✓) the right sentence. | 5 | 單選題 | 同一行
+I have two foots. | I have two feet.
+How many cats do you see? || There are three cats. | There is three cats.
+
+# Check (✓) all the right answers. | 5 | 多選題 | 同一行
+What can a bird do? || It can fly. | It can sing. | It can drive.
+Which sentences are right? || We are happy. | They is happy. | He is happy.
+
+# Put the words in order. | 5 | 造句
+like / I / ice cream
+jump / you / can | ?
+
+# Find and fix the mistake. | 10 | 改錯
+Ex: He can sings. → He can sing.
+This are my pencils.
+Do you likes pizza?
+
+# Fill in the blanks with the words in the box. | 5 | 選字填空
+字庫: pink / park / rain / music / bread
+I listen to ___ in my room.
+We fly kites in the ___.
+Dad buys ___ at the bakery.
+
+# Change one to many. | 5 | 對照
+欄名: One | Many
+This is a book. | These are ___.
+That is a ___. | Those are stars.
+It is a duck. | They are ___.
+
+# Choose the correct answer. | 5 | 選擇題(單選) | 同一行
+___ is your birthday? It is in May. | When | Who | Where
+___ pen is this? It is Tom’s. | Whose | What | How
+
+# Choose all the correct answers. | 5 | 選擇題(多選) | 同一行
+Which are animals? | tiger | table | rabbit | window
+Which are colors? | green | seven | purple | Sunday
+
+# Write O or X. | 5 | 是非題
+A dog can fly.
+Ice is cold.
+We sleep at night.
+
+# Match the opposites. | 10 | 連連看
+big | small
+hot | cold
+up | down
+happy | sad
+
+# Rewrite the sentences. | 5 | 改寫句子
+He is a doctor. | Make a question.
+I can dance. | Make it negative.
+
+# Write the sentences in English. | 5 | 翻譯
+我喜歡蘋果。
+她是我的老師。
+
+# Put the letters in order. | 5 | 單字重組
+apple | a fruit
+school | We study here.
+monkey | an animal</pre>
+  <ul>
+    <li>大題行：<code># 題目說明 | 配分 | 題型</code>，後面可以再加 <code>雙欄</code>、<code>不分開</code>、<code>同一行</code>。</li>
+    <li><code>說明:</code> 開頭是一般說明；<code>框:</code> 或 <code>字庫:</code> 開頭是加框的說明；<code>Ex:</code> 開頭是範例。</li>
+    <li>單獨一行寫 <code>換欄</code>，下一大題從新的一欄開始。</li>
+    <li><code>//</code> 開頭的行不會印出來。</li>
+    <li>單選題、多選題要加題目時，題目和選項之間用兩條直線 <code>||</code> 分開；不加題目就只寫選項。</li>
+  </ul>
+</section>
+
+<section id="faq">
+  <h2>8. 常見問題</h2>
+  <h3>可以出閱讀測驗嗎？</h3>
+  <p>可以。大題選「選擇題」或「是非題」，用「說明」貼上文章並勾「加框」（Shift+Enter 換行），下面照常出題。</p>
+  <h3>Word 裡的字型跟預覽不一樣？</h3>
+  <p>考卷用 Comic Sans MS 和標楷體。沒有這兩種字型的電腦（例如 Mac、手機）版面可能跑掉，給別人印建議傳 PDF。</p>
+  <h3>右邊欄有一大片空白？</h3>
+  <p>看看那個大題是不是勾了「從新的一欄開始」，或取消了「允許分開」。</p>
+  <h3>雙欄大題分到兩頁後，題號順序跳來跳去？</h3>
+  <p>雙欄是先排左邊、再排右邊。取消那個大題的「允許分開」就不會拆開。</p>
+  <h3>按鈕沒反應，或打開是空白的？</h3>
+  <p>「出題網站.html」要和資料夾裡其他檔案放在一起，搬移時請整個資料夾一起搬。</p>
+</section>
+</main>
+</body>
+</html>
