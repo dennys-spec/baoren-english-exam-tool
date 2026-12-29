@@ -1,6 +1,6 @@
 // 考卷的文字檔格式與 Word 版型。index.html 使用。
 (function (root) {
-const TYPES = ['填空', '問答', '選詞', '單選題', '多選題', '造句', '改錯', '選字填空', '對照', '選擇題(單選)', '選擇題(多選)', '是非題', '連連看', '改寫句子', '翻譯', '單字重組', '看圖作答'];
+const TYPES = ['填空', '問答', '選詞', '單選題', '多選題', '造句', '改錯', '選字填空', '對照', '選擇題(單選)', '選擇題(多選)', '是非題', '連連看', '改寫句子', '單字重組', '看圖作答'];
 // **字** 是粗體。算寬度、打亂字母、看句尾標點時要先拿掉記號
 const BOLD = /\*\*(.+?)\*\*/;
 const plain = s => s.split(BOLD).join('');
@@ -81,7 +81,7 @@ const MARGIN = 500, GUTTER = 500;
 const spacingOf = data => Number(data.spacing) || 1.5;
 // 只要圈、勾、寫代號或連線的大題用另一個行距。每個大題可以用 part.write 改掉自動判斷
 const plainSpacingOf = data => Number(data.spacingPlain) || 1.25;
-const WRITE_TYPES = ['填空', '造句', '改錯', '選字填空', '對照', '改寫句子', '翻譯', '單字重組', '看圖作答'];
+const WRITE_TYPES = ['填空', '造句', '改錯', '選字填空', '對照', '改寫句子', '單字重組', '看圖作答'];
 const needsWriting = part => part.write ?? WRITE_TYPES.includes(part.type);
 const lineOf = (data, part) => needsWriting(part) ? spacingOf(data) : plainSpacingOf(data);
 const ratioOf = (data, page) => (data.ratios && data.ratios[page]) || 50;
@@ -105,6 +105,10 @@ const hasText = x => Boolean(x.table) || (isNote(x) ? x.note + (x.pics || '') : 
 // 舊版題目檔的「框」「說明」欄位，轉成清單最前面的說明
 function upgrade(part) {
   part.type = typeName(part.type);
+  if (part.type === '翻譯') {   // 翻譯併入造句：不加框、不印句尾標點
+    Object.assign(part, { type: '造句', boxed: false, ending: false });
+    part.items = part.items.map(x => isNote(x) ? x : x.replace(/\s*\|\s*(.*)$/, (_, hint) => hint ? ` (${hint})` : ''));
+  }
   const notes = [[part.bank, true], [part.example, false]]
     .filter(([s]) => (s || '').trim()).map(([note, box]) => ({ note, box }));
   part.items.unshift(...notes);
@@ -112,6 +116,8 @@ function upgrade(part) {
   delete part.example;
   return part;
 }
+// 說明要不要置中：沒選過的話，加框的短文字置中，其他靠左
+const isCentered = entry => entry.center ?? Boolean(entry.box && entry.note.length <= 150);
 const cleanItem = s => s.trim().replace(/｜/g, '|').replace(/^\d+\s*[.、)]\s*/, '').replace(/_{2,}/g, BLANK);
 
 // ---------- 文字檔 -> 資料 ----------
@@ -128,10 +134,12 @@ function parse(text) {
       const [title, score, rawType, ...options] = line.slice(1).split('|').map(s => s.trim());
       const type = typeName(rawType);
       if (!title || !/^\d+$/.test(score || '')) fail('大題要寫成「# 題目說明 | 配分 | 題型」');
-      if (!TYPES.includes(type)) fail(`題型只能是：${TYPES.join('、')}`);
-      if (options.some(o => o && !/^(雙欄|不分開|同一行|每列[234]|[小中大]圖)$/.test(o))) fail('題型後面只能寫「雙欄」「不分開」「同一行」「每列2～4」「小圖／中圖／大圖」');
+      if (!TYPES.includes(type) && type !== '翻譯') fail(`題型只能是：${TYPES.join('、')}`);
+      if (options.some(o => o && !/^(雙欄|不分開|同一行|不加框|無句尾|每列[234]|[小中大]圖)$/.test(o))) fail('題型後面只能寫「雙欄」「不分開」「同一行」「每列2～4」「小圖／中圖／大圖」');
       cur = { title, score: Number(score), type, twoCol: options.includes('雙欄'), allowSplit: !options.includes('不分開'), inline: options.includes('同一行'), breakBefore: breakNext, items: [] };
       for (const o of options) {
+        if (o === '不加框') cur.boxed = false;
+        if (o === '無句尾') cur.ending = false;
         if (/^每列/.test(o)) cur.perRow = Number(o.slice(2));
         if (/圖$/.test(o)) cur.picSize = o[0];
       }
@@ -162,6 +170,7 @@ function parse(text) {
     cur.items.push(item);
   });
   if (!parts.length) throw new Error('沒有任何大題（大題要用 # 開頭）');
+  parts.forEach(upgrade);
   return { info, paper: parts.paper || 'B4', ratios: [], parts };
 }
 
@@ -354,20 +363,22 @@ function makeDocument(d, data, plan) {
             tabStops: [{ type: TabStopType.LEFT, position: 800 }, { type: TabStopType.LEFT, position: 1220 }],
             keepNext: glue, keepLines: true, spacing: { after: 70 } })];
         case '改寫句子':
-        case '翻譯':
           return [item(n, b ? `${a} (${b})` : a, { keepNext: keep || glue, spacing: { after: 100 } }, size),
             P(answer, { keepNext: glue, indent: { left: 420 }, spacing: { after: 100 } })];
         case '單字重組':
           return [item(n, `${scramble(a)}${b ? ` (${b})` : ''}  ${BLANK}`, { keepNext: glue, spacing: { after: 70 } }, size)];
         case '造句':
         {
+          const end = part.ending === false ? '' : ` ${b || '.'}`;
+          if (part.boxed === false) return [item(n, a, { keepNext: keep || glue, spacing: { after: 100 } }, size),
+            P(answer + end, { keepNext: glue, indent: { left: 420 }, spacing: { after: 100 } })];
           const avail = Math.round((keep ? colWidth : colWidth * 0.48) - 540);
           const boxWidth = Math.min(avail, Math.round(textWidth(a) * 1.05) + 400), lines = textLines(a, boxWidth - 200);
           return [
             P([...runs(`${n}.\t`), ...(a ? [roundBox(boxWidth, lines * LINE + 100,
               [P(a, { alignment: 'center', spacing: { line: 240, lineRule: 'auto' } })], lines > 1 ? 0 : -11)] : [])],
               { ...hang, keepNext: keep || glue, spacing: { before: 60, after: 130, line: 240, lineRule: 'auto' } }),
-            P(`${answer} ${b || '.'}`, { keepNext: glue, indent: { left: 420 }, spacing: { after: 100 } })];
+            P(answer + end, { keepNext: glue, indent: { left: 420 }, spacing: { after: 100 } })];
         }
         case '改錯':
           return [item(n, a, { keepNext: keep || glue, spacing: { after: 100 } }, size),
@@ -393,8 +404,10 @@ function makeDocument(d, data, plan) {
       return [gap(true), grid, gap(!last)];
     };
 
-    const drawNote = ({ note, box, pics, table: isTable }, last, width) => {
-      if (isTable) return drawTable(note, last, width);
+    const drawNote = (entry, last, width) => {
+      const { note, box, pics } = entry;
+      if (entry.table) return drawTable(note, last, width);
+      const align = isCentered(entry) ? 'center' : 'left';
       const text = note.trim(), pictures = takePics(pics || '').pics;
       const edge = { style: BorderStyle.SINGLE, size: 6, space: 4, color: '000000' };
       const style = box
@@ -410,19 +423,19 @@ function makeDocument(d, data, plan) {
         if (height < sheet.height * 0.5) {
           const inside = [];
           if (text) inside.push(P(text.split('\n').map((s, i) => t(s, i ? { break: 1 } : {})),
-            { alignment: note.length > 150 ? 'left' : 'center', spacing: { line: spacing, lineRule: 'auto' } }));
-          if (pictures.length) inside.push(picturePara(pictures, picHeight(part) * 1.6, Math.floor((width - 820) / 15), { alignment: 'center' }));
+            { alignment: align, spacing: { line: spacing, lineRule: 'auto' } }));
+          if (pictures.length) inside.push(picturePara(pictures, picHeight(part) * 1.6, Math.floor((width - 820) / 15), { alignment: align }));
           return [P([roundBox(boxWidth, height, inside)], { indent: { left: 420 }, keepNext: !last, keepLines: true,
             spacing: { before: 60, after: 120, line: 240, lineRule: 'auto' } })];
         }
       }
       if (text) {
         const children = text.split('\n').map((s, i) => t(s, i ? { break: 1 } : {}));
-        out.push(P(children, { ...style, ...(box ? { alignment: note.length > 150 ? 'left' : 'center' } : {}), keepLines: true,
+        out.push(P(children, { ...style, alignment: align, keepLines: true,
           keepNext: pictures.length > 0 || !last, spacing: box ? { before: 60, after: pictures.length ? 0 : 120 } : { after: 80 } }));
       }
       if (pictures.length) out.push(picturePara(pictures, picHeight(part) * 1.6, Math.floor((width - 820) / 15),
-        { ...style, ...(box ? { alignment: 'center' } : {}), keepNext: !last, spacing: { after: 120 } }));
+        { ...style, alignment: align, keepNext: !last, spacing: { after: 120 } }));
       return out;
     };
 
@@ -597,6 +610,6 @@ function makeDocument(d, data, plan) {
   });
 }
 
-const api = { TYPES, BOLD, plain, headsOf, isChoice, bracketOf, isCheck, markOf, splitCheck, joinCheck, shuffle, scramble, takePics, tableOf, matchColumn, picHeight, perRowOf, fitPics, gridLine, typeName, isNote, hasText, PAPERS, paperOf, spacingOf, plainSpacingOf, needsWriting, lineOf, ratioOf, columnWidths, answerLine, upgrade, INFO_KEYS, parse, tidyPaste, cleanItem, makeDocument };
+const api = { TYPES, isCentered, BOLD, plain, headsOf, isChoice, bracketOf, isCheck, markOf, splitCheck, joinCheck, shuffle, scramble, takePics, tableOf, matchColumn, picHeight, perRowOf, fitPics, gridLine, typeName, isNote, hasText, PAPERS, paperOf, spacingOf, plainSpacingOf, needsWriting, lineOf, ratioOf, columnWidths, answerLine, upgrade, INFO_KEYS, parse, tidyPaste, cleanItem, makeDocument };
 if (typeof module !== 'undefined') module.exports = api; else root.Exam = api;
 })(this);

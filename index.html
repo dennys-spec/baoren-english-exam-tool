@@ -23,6 +23,9 @@
   .info input { flex: 1; min-width: 0; }
   .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
   .row input[type=text] { flex: 1; min-width: 0; }
+  .rich { min-height: 33px; padding: 4px 8px; border: 1px solid #b8c2cc; border-radius: 6px; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+  .rich:empty::before { content: attr(data-placeholder); color: #8a96a3; }
+  .row .rich, .info .rich { flex: 1; min-width: 0; }
   .letter { font-weight: bold; font-size: 18px; width: 26px; }
   .num { width: 34px; flex: none; text-align: right; color: #66788a; white-space: nowrap; }
   .small { padding: 2px 8px; }
@@ -51,7 +54,7 @@
   .pair > div:first-child, .pair > div:last-child { width: 50%; }
   .box { border: 1px solid #000; border-radius: 6px; padding: 0 6px; }
   .cells { display: grid; gap: 4px; margin-bottom: 6px; overflow-x: auto; }
-  .cells input { width: 100%; min-width: 0; }
+  .cells .rich { min-width: 0; }
   .grid { border-collapse: collapse; table-layout: fixed; width: calc(100% - 41px); margin: 7px 0 9px 28px; }
   .grid td { border: 1px solid #000; padding: 0 6px; text-align: center; overflow-wrap: break-word; white-space: pre-wrap; }
   .pics { display: flex; gap: 12px; align-items: flex-end; }
@@ -119,7 +122,7 @@ const PLACEHOLDER = {
   單選題: ['I have two foots.', 'I have two feet.'],
   多選題: ['I can swim.', 'She can swim.'],
   選字填空: ['We fly kites in the ___.'],
-  造句: ['like / I / ice cream'],
+  造句: ['like / I / ice cream 或 我喜歡蘋果。'],
   改錯: ['This are my pencils.'],
   對照: ['This is a book.', 'These are ___.'],
   '選擇題(單選)': ['___ is your birthday? It is in May.'],
@@ -127,16 +130,15 @@ const PLACEHOLDER = {
   是非題: ['A dog can fly.'],
   連連看: ['big', 'small'],
   改寫句子: ['He is a doctor.', 'Make a question.'],
-  翻譯: ['我喜歡蘋果。'],
   單字重組: ['apple', 'a fruit'],
   看圖作答: ['文字可不填，例如 What is this?'],
 };
 const HELP = {
+  造句: '重組單字：勾「加框」和「句尾標點」。中翻英：兩個都不勾。',
   單選題: '題目可以不填；每格打一個選項。',
   多選題: '題目可以不填；每格打一個選項。',
   連連看: '左右打「配對好的答案」，印出來右邊會自動打亂。',
   改寫句子: '左邊打原句，右邊用英文打要怎麼改（可不填）。',
-  翻譯: '打中文句子，下面自動給作答線。',
   單字重組: '左邊打正確單字，印出來字母會自動打亂；右邊打英文提示（可不填）。',
   看圖作答: '不打字：圖下面印作答線。打問句：問句下面加作答線。句子裡有 ___：照你打的印。',
 };
@@ -192,8 +194,56 @@ function move(list, i, step) {
   renderEditor();
 }
 const btn = (text, title, onclick) => el('button', { type: 'button', className: 'small', textContent: text, title, onclick });
+// 編輯格：畫面上直接顯示粗體，存起來是 **字**
+function readRich(box) {
+  const lines = [[]];
+  const add = (text, bold) => text.split('\n').forEach((piece, i) => {
+    if (i) lines.push([]);
+    const line = lines[lines.length - 1], last = line[line.length - 1];
+    if (!piece) return;
+    if (last && last[1] === bold) last[0] += piece; else line.push([piece, bold]);
+  });
+  const walk = node => {
+    if (node.nodeType === 3) return add(node.data, Number(getComputedStyle(node.parentElement).fontWeight) >= 600);
+    if (node.nodeName === 'BR') return add('\n', false);
+    if (node !== box && /^(DIV|P)$/.test(node.nodeName) && node.previousSibling) add('\n', false);
+    node.childNodes.forEach(walk);
+  };
+  walk(box);
+  // 空白放在 ** 外面
+  const mark = ([text, bold]) => bold ? text.replace(/^(\s*)(.*?)(\s*)$/, (all, a, middle, b) => middle ? `${a}**${middle}**${b}` : all) : text;
+  return lines.map(line => line.map(mark).join('')).join('\n').replace(/\u00a0/g, ' ').replace(/\n$/, '');
+}
+function rich(value, placeholder, set, { multiline = false, onkeydown, onpaste } = {}) {
+  const box = el('div', { className: 'rich', contentEditable: 'true' });
+  box.dataset.placeholder = placeholder;
+  box.append(...value.split(Exam.BOLD).map((s, i) => i % 2 ? el('b', { textContent: s }) : s).filter(Boolean));
+  box.oninput = () => {
+    const next = readRich(box);
+    if (!next) box.replaceChildren();   // 清空後才會再顯示提示字
+    set(next);
+  };
+  box.onbeforeinput = e => { if (e.inputType.startsWith('format') && e.inputType !== 'formatBold') e.preventDefault(); };
+  box.onkeydown = e => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    if (multiline) document.execCommand('insertLineBreak'); else onkeydown?.(e);
+  };
+  // 只貼純文字，才不會把別處的字型和顏色帶進來
+  box.onpaste = e => {
+    onpaste?.(e);
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    const text = e.clipboardData.getData('text/plain').replace(/\r/g, '').replace(/\n+$/, '');
+    (multiline ? text.split('\n') : [text.replace(/\n/g, ' ')]).forEach((line, i) => {
+      if (i) document.execCommand('insertLineBreak');
+      if (line) document.execCommand('insertText', false, line);
+    });
+  };
+  return box;
+}
 const field = (value, placeholder, set, extra = {}) =>
-  el('input', { type: 'text', value, placeholder, oninput: e => { set(e.target.value.replace(/[|｜]/g, '/')); changed(); }, ...extra });
+  rich(value, placeholder, v => { set(v.replace(/[|｜]/g, '/')); changed(); }, extra);
 
 function focusItem(pi, ii) {
   document.querySelector(`[data-pos="${pi}-${ii}"]`)?.focus();
@@ -228,6 +278,8 @@ const chooseFiles = put => el('input', { type: 'file', accept: 'image/*', multip
 const pictureButton = put => btn('🖼 加圖', '選圖片；也可以在輸入格按 Ctrl+V 貼上', () => chooseFiles(put));
 // 貼上的是圖片就收下，回傳 true
 function pastePictures(e, put) {
+  // Word、Excel 複製的內容會同時帶文字和一張截圖，有文字就貼文字
+  if (e.clipboardData.getData('text/plain').trim()) return false;
   const files = [...e.clipboardData.files].filter(f => f.type.startsWith('image/'));
   if (!files.length) return false;
   e.preventDefault();
@@ -294,15 +346,14 @@ function tableRow(part, pi, ii) {
 function noteRow(part, pi, ii) {
   const entry = part.items[ii];
   if (entry.table) return tableRow(part, pi, ii);
-  const text = el('textarea', { rows: 1, value: entry.note, placeholder: '說明文字（Shift+Enter 換行）', style: 'flex:1;min-width:0;resize:vertical',
-    oninput: e => { entry.note = e.target.value; changed(); } });
-  text.rows = Math.max(1, entry.note.split('\n').length);
-  text.dataset.pos = `${pi}-${ii}`;
   const put = tokens => { entry.pics = (entry.pics || '') + tokens.join(''); };
-  text.onpaste = e => pastePictures(e, put);
+  const text = rich(entry.note, '說明文字（Enter 換行）', v => { entry.note = v; changed(); },
+    { multiline: true, onpaste: e => pastePictures(e, put) });
+  text.dataset.pos = `${pi}-${ii}`;
   const pics = Exam.takePics(entry.pics || '').pics;
   return el('div', {}, el('div', { className: 'row note' }, el('span', { className: 'num', textContent: '說明' }), text,
-    el('label', {}, el('input', { type: 'checkbox', checked: entry.box, onchange: e => { entry.box = e.target.checked; changed(); } }), ' 加框'),
+    el('label', {}, el('input', { type: 'checkbox', checked: entry.box, onchange: e => { entry.box = e.target.checked; renderEditor(); } }), ' 加框'),
+    el('label', {}, el('input', { type: 'checkbox', checked: Exam.isCentered(entry), onchange: e => { entry.center = e.target.checked; changed(); } }), ' 置中'),
     pictureButton(put), ...rowTools(part, ii, '段說明')),
     thumbs(pics, k => { entry.pics = tokensOf(pics.filter((_, i) => i !== k)); }));
 }
@@ -348,7 +399,7 @@ function itemRow(part, pi, ii, number) {
     field(values[0] || '', hint[0], v => { values[0] = v; sync(); }, common));
   row.children[1].dataset.pos = `${pi}-${ii}`;
   if (pair) row.append(field(values[1] || '', hint[1], v => { values[1] = v; sync(); }, common));
-  if (part.type === '造句') {
+  if (part.type === '造句' && part.ending !== false) {
     const end = el('select', { onchange: e => { values[1] = e.target.value; sync(); changed(); } },
       el('option', { value: '', textContent: '句尾 .' }), el('option', { value: '?', textContent: '句尾 ?' }));
     end.value = values[1] === '?' ? '?' : '';
@@ -417,7 +468,7 @@ function partCard(part, pi) {
       return tokensOf(pics) + convert(text);
     });
     renderEditor();
-  } }, ...Exam.TYPES.map(t => el('option', { value: t, textContent: t })));
+  } }, ...Exam.TYPES.map(t => el('option', { value: t, textContent: t === '造句' ? '造句／翻譯' : t })));
   type.value = part.type;
   const check = (label, key) => el('label', {},
     el('input', { type: 'checkbox', checked: part[key], onchange: e => { part[key] = e.target.checked; changed(); } }), ` ${label}`);
@@ -436,6 +487,11 @@ function partCard(part, pi) {
       el('label', { title: '勾選：用「手寫行距」；不勾：用「其他行距」' },
         el('input', { type: 'checkbox', checked: Exam.needsWriting(part), onchange: e => { part.write = e.target.checked; changed(); } }), ' 需要手寫'),
       split));
+  if (part.type === '造句') {
+    const option = (label, key) => el('label', {},
+      el('input', { type: 'checkbox', checked: part[key] !== false, onchange: e => { part[key] = e.target.checked; renderEditor(); } }), ` ${label}`);
+    card.append(el('div', { className: 'row' }, option('加框', 'boxed'), option('句尾標點 . ?', 'ending')));
+  }
   if (part.type === '對照') {
     const names = Exam.headsOf(part);
     const set = i => v => { names[i] = v; part.heads = `${names[0] || ''} | ${names[1] || ''}`; };
@@ -496,7 +552,7 @@ function pictureRow(pics, height, maxWidth, style = '') {
 }
 function drawItem(part, source, n, narrow, width) {
   const { text, pics } = Exam.takePics(source);
-  const node = drawText(part.type, text, n, narrow, part.inline, width, pics.length > 0);
+  const node = drawText(part, text, n, narrow, width, pics.length > 0);
   if (pics.length) {
     const indent = part.type === '是非題' || part.type === '選擇題(單選)' ? 81 : part.type === '選擇題(多選)' ? 105 : 28;
     const avail = Math.round(width / 15 * (narrow ? 0.48 : 1));
@@ -504,7 +560,8 @@ function drawItem(part, source, n, narrow, width) {
   }
   return node;
 }
-function drawText(type, s, n, narrow, inline, width, pictured) {
+function drawText(part, s, n, narrow, width, pictured) {
+  const { type, inline } = part;
   const answer = Exam.answerLine(width, narrow);
   const [a, b = ''] = s.split('|').map(x => x.trim());
   const wrap = (...c) => el('div', {}, ...c);
@@ -532,9 +589,13 @@ function drawText(type, s, n, narrow, inline, width, pictured) {
   }
   if (type === '是非題') return wrap(el('div', { className: 'it', style: 'margin-bottom:5px' },
     el('span', { textContent: '(      )', style: 'width:53px;white-space:pre' }), el('span', { textContent: `${n}.`, style: 'width:28px;flex:none' }), el('p', { textContent: s })));
-  if (type === '改寫句子' || type === '翻譯') return wrap(numbered(n, b ? `${a} (${b})` : a), p(answer, 'ind', 'margin:7px 0'));
+  if (type === '改寫句子') return wrap(numbered(n, b ? `${a} (${b})` : a), p(answer, 'ind', 'margin:7px 0'));
   if (type === '單字重組') return wrap(numbered(n, `${Exam.scramble(a)}${b ? ` (${b})` : ''}  __________`), el('div', { style: 'height:5px' }));
-  if (type === '造句') return wrap(numbered(n, a ? el('span', { className: 'box', textContent: a }) : ''), p(`${answer} ${b || '.'}`, 'ind', 'margin:8px 0 7px'));
+  if (type === '造句') {
+    const boxed = part.boxed !== false, end = part.ending === false ? '' : ` ${b || '.'}`;
+    return wrap(numbered(n, a && boxed ? el('span', { className: 'box', textContent: a }) : a),
+      p(answer + end, 'ind', boxed ? 'margin:8px 0 7px' : 'margin:7px 0'));
+  }
   if (type === '改錯') return wrap(numbered(n, a), p(`${answer} ${/[?？]$/.test(Exam.plain(a)) ? '?' : '.'}`, 'ind', 'margin:7px 0'));
   return wrap(numbered(n, s), el('div', { style: 'height:3px' }));
 }
@@ -546,13 +607,16 @@ function drawTable(note) {
     el('tbody', {}, ...rows.map(r => el('tr', {}, ...r.map(s => el('td', { textContent: s || '\u00a0' }))))));
 }
 
-function drawNote(part, { note, box, pics, table }, width) {
-  if (table) return drawTable(note);
+function drawNote(part, entry, width) {
+  const { note, box, pics } = entry;
+  if (entry.table) return drawTable(note);
+  const center = Exam.isCentered(entry);
   const pictures = Exam.takePics(pics || '').pics;
-  const style = box ? `text-align:${note.length > 150 ? 'left' : 'center'};border:1px solid #000;border-radius:6px;margin:4px 13px 8px 25px;padding:2px 6px` : 'margin-bottom:5px';
+  const align = `text-align:${center ? 'center' : 'left'}`;
+  const style = box ? `${align};border:1px solid #000;border-radius:6px;margin:4px 13px 8px 25px;padding:2px 6px` : `${align};margin-bottom:5px`;
   return el('div', { className: box ? '' : 'ind', style },
     ...(note.trim() ? [el('p', { textContent: note.trim() })] : []),
-    ...(pictures.length ? [pictureRow(pictures, Exam.picHeight(part) * 1.6, Math.floor((width - 820) / 15), box ? 'justify-content:center;margin:4px 0' : 'margin:4px 0')] : []));
+    ...(pictures.length ? [pictureRow(pictures, Exam.picHeight(part) * 1.6, Math.floor((width - 820) / 15), `justify-content:${center ? 'center' : 'flex-start'};margin:4px 0`)] : []));
 }
 
 // 把畫面上的 **字** 換成粗體
@@ -737,21 +801,13 @@ function header(sheet, width) {
 }
 
 // ---------- 粗體 ----------
-// 選到的字 (沒選就整格) 前後加上 **，再按一次拿掉
+// 選到的字 (沒選就整格) 加粗，再按一次取消
 function toggleBold() {
   const box = document.activeElement;
-  if (!box?.matches('#editor input[type=text], #editor textarea')) { $('saved').textContent = '先點一下要加粗的格子'; return; }
-  const v = box.value;
-  let [a, b] = [box.selectionStart, box.selectionEnd];
-  if (a === b) [a, b] = [0, v.length];
-  while (a < b && /\s/.test(v[a])) a++;
-  while (b > a && /\s/.test(v[b - 1])) b--;
-  if (a === b) return;
-  if (v.slice(a - 2, a) === '**' && v.slice(b, b + 2) === '**') { a -= 2; b += 2; }
-  const picked = v.slice(a, b);
-  const next = picked.includes('**') ? picked.replaceAll('**', '') : picked.split('\n').map(s => s.trim() ? `**${s}**` : s).join('\n');
-  box.setRangeText(next, a, b, 'select');
-  box.dispatchEvent(new Event('input'));
+  if (!box?.matches('#editor .rich')) { $('saved').textContent = '先點一下要加粗的格子'; return; }
+  const selection = getSelection();
+  if (selection.isCollapsed) selection.selectAllChildren(box);   // 沒選字就整格
+  document.execCommand('bold');
 }
 $('bold').onmousedown = e => e.preventDefault();   // 按鈕不搶走輸入格的選取
 $('bold').onclick = toggleBold;
@@ -877,7 +933,7 @@ $('pasteAdd').onclick = () => {
   const questions = part => part.items.filter(x => !Exam.isNote(x));
   if (parts.some(p => !questions(p).length)) { $('pasteError').textContent = '有大題沒有任何題目。'; return; }
   // 考卷只有翻譯題可以有中文；多半是 AI 的聊天文字混進來了
-  const chinese = parts.filter(p => p.type !== '翻譯').flatMap(p => p.items.map(x => Exam.isNote(x) ? x.note : x)).filter(s => /[\u4e00-\u9fff]/.test(s));
+  const chinese = parts.filter(p => !(p.type === '造句' && p.boxed === false)).flatMap(p => p.items.map(x => Exam.isNote(x) ? x.note : x)).filter(s => /[\u4e00-\u9fff]/.test(s));
   const summary = parts.map(p => `・${p.type}「${p.title}」${questions(p).length} 題，${p.score} 分\n　第一題：${questions(p)[0].slice(0, 60)}`).join('\n');
   const warning = chinese.length ? `\n\n注意：下面這些行有中文，如果是多餘的文字，請按「取消」，刪掉後再加入：\n${chinese.slice(0, 3).join('\n')}` : '';
   if (!confirm(`要加入 ${parts.length} 大題：\n${summary}${warning}`)) return;
